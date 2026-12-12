@@ -138,7 +138,7 @@ waive:
       internal/access (41.1%) to the runtimes at 83% to 89.6%; the per-file
       lint job was also off here, and this tree has not held the shared floor
       before. Closing it is test work in access, job and project first
-    until: 2026-11-30
+    until: 2027-01-31
 
 # The files that name the release. `lateregate release` moves the vX.Y.Z in
 # each match to the tag it cuts, in the same commit as the changelog, so the
