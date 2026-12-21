@@ -10,6 +10,8 @@ committed. The commit log already holds that.
 
 ## Unreleased
 
+## v0.41.2 - 2026-12-21
+
 ### Fixed
 
 - **Refunds and disputes that reach a wallet at the same moment are handled one
