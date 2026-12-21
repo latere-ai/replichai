@@ -187,33 +187,31 @@ func NewPGStore(pool *pgxpool.Pool, auth Authority, members Members, opts ...Opt
 	return s
 }
 
-// advisoryLock takes a Postgres advisory lock keyed on key, on a connection of
-// its own, so replicas serialize the reversals that land on one wallet. The
-// lock is held until the returned function runs.
+// advisoryLock takes a Postgres advisory lock keyed on key, so replicas
+// serialize the reversals that land on one wallet. The lock belongs to a
+// transaction of its own, which stays open until the returned function runs: a
+// pooler that gives each transaction another server connection would run the
+// lock and the unlock of a session on two of them, which guards nothing and
+// leaves the lock behind.
 func advisoryLock(pool *pgxpool.Pool) func(ctx context.Context, key string) (func(), error) {
 	return func(ctx context.Context, key string) (func(), error) {
-		conn, err := pool.Acquire(ctx)
+		tx, err := pool.Begin(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("lock %s: %w", key, err)
 		}
-		if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, "reversal:"+key); err != nil {
-			conn.Release()
+		// The end of the transaction is what frees the lock, so it runs whether
+		// or not the caller's context still stands. The pool closes a connection
+		// whose transaction did not end, and the lock goes with it.
+		end := func() {
+			if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil {
+				slog.WarnContext(ctx, "credit: the transaction that holds a reversal lock did not end cleanly", "key", key, "error", err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "reversal:"+key); err != nil {
+			end()
 			return nil, fmt.Errorf("lock %s: %w", key, err)
 		}
-		return func() {
-			// A fresh context: the caller's may be cancelled by now, and a lock
-			// left on a pooled connection would outlive this call. A connection
-			// that cannot unlock is closed instead, which ends its session and
-			// so the lock with it.
-			bg := context.WithoutCancel(ctx)
-			if _, err := conn.Exec(bg, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, "reversal:"+key); err != nil {
-				slog.WarnContext(ctx, "credit: reversal lock not released, closing its connection", "key", key, "error", err)
-				if cerr := conn.Conn().Close(bg); cerr != nil {
-					slog.WarnContext(ctx, "credit: closing a connection that holds a reversal lock", "key", key, "error", cerr)
-				}
-			}
-			conn.Release()
-		}, nil
+		return end, nil
 	}
 }
 

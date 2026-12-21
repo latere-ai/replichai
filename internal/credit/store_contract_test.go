@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -566,6 +567,56 @@ func swapDBName(t *testing.T, raw, name string) string {
 	}
 	u.Path = "/" + name
 	return u.String()
+}
+
+// TestPGStoreReversalLockIsATransactions checks the two things the lock of a
+// wallet's reversals has to be behind a pooler that gives each transaction
+// another server connection: held by an open transaction, so no other
+// statement can land on the connection that holds it, and exclusive until the
+// unlock, after which nothing holds it.
+func TestPGStoreReversalLockIsATransactions(t *testing.T) {
+	pool := testPool(t)
+	defer pool.Close()
+	ctx := context.Background()
+	lock := advisoryLock(pool)
+
+	held := func() []string {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT a.state FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+			WHERE l.locktype = 'advisory' AND l.granted AND a.datname = current_database()`)
+		if err != nil {
+			t.Fatalf("read the advisory locks: %v", err)
+		}
+		states, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatalf("read the advisory locks: %v", err)
+		}
+		return states
+	}
+
+	unlock, err := lock(ctx, "wallet")
+	if err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	if got := held(); !slices.Equal(got, []string{"idle in transaction"}) {
+		t.Errorf("the lock's connections are %q, want one that is idle in a transaction", got)
+	}
+	var free bool
+	if err := pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('reversal:wallet', 0))`).Scan(&free); err != nil {
+		t.Fatalf("try the lock: %v", err)
+	}
+	if free {
+		t.Error("a second lock on the same wallet was granted while the first is held")
+	}
+	unlock()
+	if got := held(); len(got) != 0 {
+		t.Errorf("after the unlock the lock's connections are %q, want none", got)
+	}
+	unlock, err = lock(ctx, "wallet")
+	if err != nil {
+		t.Fatalf("lock again: %v", err)
+	}
+	unlock()
 }
 
 // TestPGStoreAndMemStoreSettleExactlyOnce checks that settlement is

@@ -10,6 +10,13 @@ committed. The commit log already holds that.
 
 ## Unreleased
 
+### Fixed
+
+- **Refunds and disputes that reach a wallet at the same moment are handled one
+  after the other again.** With a database pooler in front of Postgres, two
+  server replicas could work on one wallet at once and take back more credit
+  than the purchase gave, and the lock between them could stay held.
+
 ## v0.41.1 - 2026-12-12
 
 ### Changed
