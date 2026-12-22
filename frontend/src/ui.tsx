@@ -328,16 +328,15 @@ export type MenuEntry = {
   test?: string
 }
 
-const focusFirst = (el: HTMLElement | null) => {
-  if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
-}
-
-// RowMenu holds what else can be done with one row, behind a single button.
-// The menu closes and gives the button its focus back before an item acts, so
-// a dialog the item opens returns there when it closes.
-export function RowMenu({ label, items, test }: { label: string; items: (MenuEntry | false | null | undefined)[]; test?: string }) {
-  const shown = items.filter(Boolean) as MenuEntry[]
-  if (shown.length === 0) return null
+// MenuList takes the keyboard on its first entry when it opens, and the arrows
+// walk the entries. Focus moves in an effect: the popover around the list is not
+// displayed until its layout effect has run, and nothing in it takes focus
+// before that.
+function MenuList({ label, children }: { label: string; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
+  }, [])
   const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
     const at = all.indexOf(document.activeElement as HTMLElement)
@@ -346,6 +345,19 @@ export function RowMenu({ label, items, test }: { label: string; items: (MenuEnt
     e.preventDefault()
     all[(to + all.length) % all.length]?.focus()
   }
+  return (
+    <div className="menu" role="menu" aria-label={label} onKeyDown={move} ref={list}>
+      {children}
+    </div>
+  )
+}
+
+// RowMenu holds what else can be done with one row, behind a single button.
+// The menu closes and gives the button its focus back before an item acts, so
+// a dialog the item opens returns there when it closes.
+export function RowMenu({ label, items, test }: { label: string; items: (MenuEntry | false | null | undefined)[]; test?: string }) {
+  const shown = items.filter(Boolean) as MenuEntry[]
+  if (shown.length === 0) return null
   return (
     <GlassPopover
       className="row-menu"
@@ -358,7 +370,7 @@ export function RowMenu({ label, items, test }: { label: string; items: (MenuEnt
       )}
     >
       {({ close }) => (
-        <div className="menu" role="menu" aria-label={label} onKeyDown={move} ref={focusFirst}>
+        <MenuList label={label}>
           {shown.map((item) => {
             const body = (
               <>
@@ -395,7 +407,7 @@ export function RowMenu({ label, items, test }: { label: string; items: (MenuEnt
               </button>
             )
           })}
-        </div>
+        </MenuList>
       )}
     </GlassPopover>
   )

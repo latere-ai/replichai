@@ -31,6 +31,8 @@ committed. The commit log already holds that.
   would write over the stored ones.
 - Admin says when people or the policy could not be read, where it showed none.
 - Escape and a press outside close the dialog that withdraws a publication.
+- A row's menu takes the keyboard when it opens, so the arrow keys reach its
+  entries.
 
 ## v0.41.3 - 2026-12-22
 
