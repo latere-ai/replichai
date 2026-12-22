@@ -201,5 +201,5 @@ latere.ai/x/ci-gate v0.72.1 h1:g8YqcJwcIbd42kg87SpHjwz7UHhBa9NbvRfMw8oGaHI=
 latere.ai/x/ci-gate v0.72.1/go.mod h1:WPzKUtjLULX9rZRm9uMGw/vAPR+Oobg6Z18OJidZt1A=
 latere.ai/x/pay v0.3.1 h1:pi7do8/1aV4Qp48FmHLOpV+98/0TKsx9IAaU4IQmg2w=
 latere.ai/x/pay v0.3.1/go.mod h1:DdsUaQKb9L2TRlN0zFW9rHoMgF0mBDxKUts76zdZUCE=
-latere.ai/x/pkg v0.116.0 h1:Qo6NzP3nMPev/b+EcOL+zEZOzRXJNRldGaumXZW1aQg=
-latere.ai/x/pkg v0.116.0/go.mod h1:w+fV7OaQfqaFBOyR5ouQui4oJ9YpjRv5avU4R9BHMXE=
+latere.ai/x/pkg v0.118.0 h1:v19zTkpFKND9ZDDIp+kqQaY+bPgoEO4sPd4cPPD7tRU=
+latere.ai/x/pkg v0.118.0/go.mod h1:uXapPTZq7dRnUAQLSmxUQDQKB4rqt4HU+ITQ+B64R4c=
