@@ -10,6 +10,8 @@ committed. The commit log already holds that.
 
 ## Unreleased
 
+## v0.41.3 - 2026-12-22
+
 ### Fixed
 
 - **A role you lose is gone at the next renewal of your sign-in.** A session
