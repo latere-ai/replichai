@@ -8,7 +8,7 @@
 // app is latere-ui's GlassModal, so the behavior is asserted on one: focus
 // lands inside on open, Tab and Shift+Tab stay within it, and Escape returns it
 // to the opener. Run it with `bun run test:browser`.
-import { check, fail, start } from './harness.mjs'
+import { chooseFromMenu, check, fail, start } from './harness.mjs'
 
 const at = (ms) => new Date(1754_215_200_000 + ms).toISOString()
 const project = { id: 'proj-1', owner: 'p', title: 'Walk This Beam', visibility: 'private', created_at: at(0) }
@@ -31,8 +31,13 @@ try {
     })
 
   await page.open('/')
-  await page.waitForSelector('[data-test="trash-project"]')
-  await page.focus('[data-test="trash-project"]')
+  await page.waitForSelector('[data-test="project-menu"]')
+  await page.focus('[data-test="project-menu"]')
+  await page.keyboard.press('Enter')
+  // The menu opens on its first entry, and the arrows walk it.
+  await page.waitForSelector('[data-test="trash-project"]', { visible: true })
+  for (let i = 0; i < 3 && (await where()).test !== 'trash-project'; i++) await page.keyboard.press('ArrowDown')
+  check((await where()).test === 'trash-project', 'the arrow keys do not reach the trash entry')
   await page.keyboard.press('Enter')
   await page.waitForSelector('[role="dialog"][aria-modal="true"]')
 
@@ -57,7 +62,7 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForSelector('[role="dialog"][aria-modal="true"]', { hidden: true })
   const closed = await where()
-  check(closed.test === 'trash-project', `after the dialog closes focus should be back on its opener, it is on ${JSON.stringify(closed)}`)
+  check(closed.test === 'project-menu', `after the dialog closes focus should be back on its opener, it is on ${JSON.stringify(closed)}`)
 
   // A dialog that asks for one value puts the keyboard in its field, so typing
   // can start at once, and still gives it back to the button that opened it.
@@ -72,13 +77,8 @@ try {
     ],
   })
   await admin.open('/console')
-  await admin.waitForSelector('.member-row .btn')
-  await admin.evaluate(() => {
-    const add = [...document.querySelectorAll('.member-row .btn')].find((b) => /add credits/i.test(b.textContent))
-    add.dataset.test = 'add-credits'
-    add.focus()
-  })
-  await admin.keyboard.press('Enter')
+  await admin.waitForSelector('[data-test="person-menu"]')
+  await chooseFromMenu(admin, '[data-test="person-menu"]', '[data-test="add-credits"]')
   await admin.waitForSelector('[role="dialog"][aria-modal="true"] input')
   // The field is focused from an effect after the dialog opens, so the check
   // waits for it rather than reading the first frame.
@@ -88,7 +88,7 @@ try {
   await admin.keyboard.press('Escape')
   await admin.waitForSelector('[role="dialog"][aria-modal="true"]', { hidden: true })
   const back = await admin.evaluate(() => document.activeElement?.dataset?.test ?? document.activeElement?.tagName ?? '')
-  check(back === 'add-credits', `after the amount dialog closes focus should be back on Add credits, it is on ${back}`)
+  check(back === 'person-menu', `after the amount dialog closes focus should be back on the row's menu, it is on ${back}`)
 
   h.ok('a dialog takes the keyboard and gives it back')
 } catch (e) {

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Latere AI
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The platform console: who may sign in and at what tier, each account's
-// headroom, and the deployment's policy, namely the start reserve, the overdraft
-// floor, the rate card and the drafting model.
+// The platform console: the accounts, each with its tier and balance, and the
+// deployment's policy, one setting to a row. A row opens a sheet for that
+// setting; its save writes the whole policy with that one part changed.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -22,15 +22,15 @@ import {
   topUp,
   unfreezeAccount,
 } from '../api'
-import { type I18n } from '../i18n'
+import { countOf, type I18n } from '../i18n'
 import { adminErrLabel } from '../errors'
 import { formatUSD, parseUSD, toDollars } from '../money'
 import { Ico } from '../icons'
 import { followsList, listName, listedKeys } from '../price-list'
 import { absoluteTime, relativeTime } from '../when'
-import { GlassCheckbox, GlassModal, GlassSelect } from 'latere-ui/react'
+import { GlassCheckbox, GlassSelect } from 'latere-ui/react'
 import { grantKeys } from '../grant-key'
-import { NumberField, Pill, PromptDialog, Seams, Tip } from '../ui'
+import { Group, LoadFailed, NumberField, Pill, RowMenu, Seams, SettingRow, Sheet, Tip } from '../ui'
 import { CardHead, Empty, Initials, TierPill } from './shared'
 
 // AdminScreen is the console: who may sign in, at what tier, with how much
@@ -39,6 +39,8 @@ export function AdminScreen({ i18n, onCreditsChanged }: { i18n: I18n; onCreditsC
   const { t } = i18n
   const [people, setPeople] = useState<GrantView[] | null>(null)
   const [settings, setSettings] = useState<PlatformSettings | null>(null)
+  const [peopleFailed, setPeopleFailed] = useState(false)
+  const [settingsFailed, setSettingsFailed] = useState(false)
   const [solvency, setSolvency] = useState<number | null>(null)
   const [err, setErr] = useState('')
 
@@ -49,41 +51,50 @@ export function AdminScreen({ i18n, onCreditsChanged }: { i18n: I18n; onCreditsC
   const keys = useMemo(() => grantKeys(), [])
 
   const loadPeople = useCallback(() => {
+    setPeopleFailed(false)
     listGrants()
       .then((g) => setPeople(g ?? []))
-      .catch(() => setPeople([]))
+      .catch(() => setPeopleFailed(true))
     getSolvency()
       .then((s) => setSolvency(s.outstanding_micro))
-      .catch(() => setSolvency(null))
+      // The figure is left out rather than shown wrong.
+      .catch((e) => {
+        console.warn('solvency', e)
+        setSolvency(null)
+      })
   }, [])
   const loadSettings = useCallback(() => {
+    setSettingsFailed(false)
     getPlatformSettings()
       .then(setSettings)
-      .catch(() => setSettings(null))
+      .catch(() => setSettingsFailed(true))
   }, [])
   // The settings are read once, on arrival. An action on a person reloads the
-  // people and leaves the settings alone, so the policy edits being typed are not
-  // replaced by what the server held before them.
+  // people and leaves the settings alone.
   useEffect(() => {
     loadPeople()
     loadSettings()
   }, [loadPeople, loadSettings])
 
-  const run = async (key: string, fn: () => Promise<unknown>, after: () => void = loadPeople) => {
-    if (inflight.current.has(key)) return
+  // Answers with why it was refused, or '' when it went through. A sheet shows
+  // that itself; an action from a row shows it at the top of the page.
+  const run = async (key: string, fn: () => Promise<unknown>, after: () => void = loadPeople): Promise<string> => {
+    if (inflight.current.has(key)) return ''
     inflight.current.add(key)
     setBusy(new Set(inflight.current))
     setErr('')
     try {
       await fn()
       after()
+      return ''
     } catch (e) {
-      setErr(adminErrLabel(t, e))
+      return adminErrLabel(t, e)
     } finally {
       inflight.current.delete(key)
       setBusy(new Set(inflight.current))
     }
   }
+  const act = (key: string, fn: () => Promise<unknown>) => void run(key, fn).then(setErr)
 
   return (
     <div className="screen measured">
@@ -93,35 +104,45 @@ export function AdminScreen({ i18n, onCreditsChanged }: { i18n: I18n; onCreditsC
         </h1>
         <p className="screen-desc">{t('adminIntro')}</p>
       </div>
-      {err && <p className="err small">{err}</p>}
+      {err && (
+        <p className="err small" role="alert">
+          {err}
+        </p>
+      )}
       <div className="stack">
-        <PlatformPolicy i18n={i18n} settings={settings} busy={busy.has('policy')} onSave={(next) => run('policy', async () => setSettings(await setPlatformSettings(next)), () => {})} />
-        {solvency !== null && (
-          <div className="card card-pad" data-tip={t('solvencyTitle')}>
-            <div className="usage-line">
-              {t('solvency')}
-              <span className="v tabular">{formatUSD(i18n.lang, solvency)}</span>
-            </div>
-          </div>
+        {peopleFailed ? (
+          <LoadFailed i18n={i18n} text={t('peopleLoadFailed')} onRetry={loadPeople} />
+        ) : (
+          <PeopleCard
+            i18n={i18n}
+            people={people}
+            solvency={solvency}
+            busy={busy}
+            onGrant={(email, tier) => run('grant', () => grantAccess(email, tier))}
+            onRevoke={(email) => act('revoke:' + email, () => revokeAccess(email))}
+            onTopup={(email, amount) =>
+              run('topup:' + email, async () => {
+                // One key per grant: a retry of this request reuses it, and the
+                // server credits once.
+                await topUp(email, amount, keys.keyFor(email, amount))
+                keys.settled(email, amount)
+                onCreditsChanged()
+              })
+            }
+            onUnfreeze={(email) => act('unfreeze:' + email, () => unfreezeAccount(email))}
+            onRefreeze={(email) => act('refreeze:' + email, () => refreezeAccount(email))}
+          />
         )}
-        <PeopleCard
-          i18n={i18n}
-          people={people}
-          busy={busy}
-          onGrant={(email, tier) => run('grant', () => grantAccess(email, tier))}
-          onRevoke={(email) => run('revoke:' + email, () => revokeAccess(email))}
-          onTopup={(email, amount) =>
-            run('topup:' + email, async () => {
-              // One key per grant: a retry of this request reuses it, and the
-              // server credits once.
-              await topUp(email, amount, keys.keyFor(email, amount))
-              keys.settled(email, amount)
-              onCreditsChanged()
-            })
-          }
-          onUnfreeze={(email) => run('unfreeze:' + email, () => unfreezeAccount(email))}
-          onRefreeze={(email) => run('refreeze:' + email, () => refreezeAccount(email))}
-        />
+        {settingsFailed ? (
+          <LoadFailed i18n={i18n} text={t('policyLoadFailed')} onRetry={loadSettings} />
+        ) : (
+          <PlatformPolicy
+            i18n={i18n}
+            settings={settings}
+            busy={busy.has('policy')}
+            onSave={(next) => run('policy', async () => setSettings(await setPlatformSettings(next)), () => {})}
+          />
+        )}
       </div>
     </div>
   )
@@ -143,10 +164,23 @@ function environmentLabel(t: I18n['t'], name: string): string {
   }
 }
 
-// PlatformPolicy edits what this deployment charges and what it will risk: two
-// numbers and a price list, all micro-USD, typed in dollars. The two numbers
-// fail closed in opposite directions: a reserve that vanished would start
-// sessions on empty projects; a floor that grew would stop bounding a runaway.
+type PolicyPatch = Pick<PlatformSettings, 'start_reserve' | 'overdraft_cap' | 'rates' | 'draft' | 'latere_environments'>
+type PolicyPart = 'reserve' | 'floor' | 'draft' | 'environments' | 'prices'
+
+// What is in force, in the shape a save sends. Each sheet changes its own part
+// of this. The environments are left out unless they are that part, so a
+// console that predates a known environment never narrows the list in force.
+const inForce = (s: PlatformSettings): PolicyPatch => ({
+  start_reserve: s.start_reserve,
+  overdraft_cap: s.overdraft_cap,
+  rates: s.rates ?? { models: [] },
+  draft: { provider: s.draft?.provider ?? '', base_url: s.draft?.base_url ?? '', model: s.draft?.model ?? '' },
+})
+
+// PlatformPolicy shows what this deployment charges and what it will risk. The
+// two amounts fail closed in opposite directions: a reserve that vanished would
+// start sessions on empty projects; a floor that grew would stop bounding a
+// runaway.
 function PlatformPolicy({
   i18n,
   settings,
@@ -156,192 +190,186 @@ function PlatformPolicy({
   i18n: I18n
   settings: PlatformSettings | null
   busy: boolean
-  onSave: (next: Pick<PlatformSettings, 'start_reserve' | 'overdraft_cap' | 'rates' | 'draft' | 'latere_environments'>) => void
+  onSave: (next: PolicyPatch) => Promise<string>
 }) {
-  const { t } = i18n
-  const [reserve, setReserve] = useState('')
-  const [floor, setFloor] = useState('')
-  // The drafting model: a protocol, an endpoint and a model id. There is no
-  // key field; the key belongs to the deployment.
-  const [provider, setProvider] = useState('')
-  const [baseURL, setBaseURL] = useState('')
-  const [model, setModel] = useState('')
-  // The price list, as the rows the admin is editing (rateDrafts below).
-  const [rates, setRates] = useState<RateDraft[]>([])
-  // The environments a Latere session may name. base is always offered,
-  // because a session that names none runs on it.
-  const [environments, setEnvironments] = useState<string[]>([])
-  useEffect(() => {
-    if (!settings) return
-    setReserve(toDollars(settings.start_reserve))
-    setFloor(toDollars(settings.overdraft_cap))
-    setProvider(settings.draft?.provider ?? '')
-    setBaseURL(settings.draft?.base_url ?? '')
-    setModel(settings.draft?.model ?? '')
-    setRates((settings.rates?.models ?? []).map((m) => draftOf(m)))
-    setEnvironments(settings.latere_environments ?? ['base'])
-  }, [settings])
+  const { t, lang } = i18n
+  const [open, setOpen] = useState<PolicyPart | null>(null)
+  if (!settings) return <div className="empty">{t('loading')}</div>
 
-  const nextReserve = parseUSD(reserve)
-  const nextFloor = parseUSD(floor)
-  const valid = nextReserve !== null && nextReserve >= 0 && nextFloor !== null && nextFloor >= 0
-  const draftCfg = { provider: provider.trim(), base_url: baseURL.trim(), model: model.trim() }
-  const draftChanged =
-    !!settings &&
-    (draftCfg.provider !== (settings.draft?.provider ?? '') ||
-      draftCfg.base_url !== (settings.draft?.base_url ?? '') ||
-      draftCfg.model !== (settings.draft?.model ?? ''))
-  // Only a card the admin edited is checked and rebuilt. One they left alone is
-  // sent back as the server gave it, so a row this form would refuse, such as
-  // an empty card or a row priced at zero, never blocks saving the reserve.
-  const serverCard = settings?.rates ?? { models: [] }
-  const edited = !!settings && JSON.stringify(rates.map(shownOf)) !== JSON.stringify(serverCard.models.map((m) => shownOf(draftOf(m, -1))))
-  const card = edited ? cardOf(rates, t) : { card: serverCard, problem: '' }
-  const cardChanged = edited && !!card.card && JSON.stringify(card.card) !== JSON.stringify(serverCard)
-  const known = settings?.known_latere_environments ?? []
-  const environmentsChanged = !!settings && [...environments].sort().join(',') !== [...(settings.latere_environments ?? ['base'])].sort().join(',')
-  const toggleEnvironment = (name: string, on: boolean) =>
-    setEnvironments((current) => (on ? [...current.filter((n) => n !== name), name] : current.filter((n) => n !== name)))
-  const dirty =
-    !!settings &&
-    valid &&
-    !card.problem &&
-    (nextReserve !== settings.start_reserve || nextFloor !== settings.overdraft_cap || draftChanged || cardChanged || environmentsChanged)
-  const save = () => {
-    if (settings && valid && card.card)
-      onSave({
-        start_reserve: nextReserve,
-        overdraft_cap: nextFloor,
-        rates: card.card,
-        draft: draftCfg,
-        // Sent only when changed, so a console that predates a known
-        // environment never narrows the list in force.
-        ...(environmentsChanged ? { latere_environments: environments } : {}),
-      })
-  }
-
+  const known = settings.known_latere_environments ?? []
+  const environments = settings.latere_environments ?? ['base']
+  const draft = settings.draft
+  const sheet = { i18n, settings, busy, onSave, onClose: () => setOpen(null) }
   return (
-    <div className="card card-pad stack">
-      <span className="eyebrow eyebrow-ico" style={{ color: 'var(--warn)' }}>
-        <Ico name="wallet" size={12} /> {t('platformPolicy')}
-      </span>
-      <div className="policy-row">
-        <div className="policy-copy">
-          <label className="admin-label" htmlFor="start-reserve">
-            {t('startReserve')}
-          </label>
-          <p className="policy-hint">{t('startReserveHint')}</p>
-        </div>
-        <NumberField i18n={i18n} id="start-reserve" value={reserve} onChange={setReserve} min={0} ariaLabel={t('startReserve')} />
-      </div>
-      <div className="policy-row">
-        <div className="policy-copy">
-          <label className="admin-label" htmlFor="overdraft-cap">
-            {t('overdraftCap')}
-          </label>
-          <p className="policy-hint">{t('overdraftHint')}</p>
-        </div>
-        <NumberField i18n={i18n} id="overdraft-cap" value={floor} onChange={setFloor} min={0} ariaLabel={t('overdraftCap')} />
-      </div>
-      {/* Which model writes a project's description. No key field: the
-          credential comes from the deployment's environment, because a
-          settings row is read by every admin and lands in every backup. The
-          model id must also be in the rate card below, or drafting is refused
-          rather than guessing a price. */}
-      <div className="policy-row">
-        <div className="policy-copy">
-          <label className="admin-label" htmlFor="draft-provider">
-            {t('draftProvider')}
-          </label>
-          <p className="policy-hint">{t('draftModelHint')}</p>
-        </div>
-        <div style={{ width: 260 }}>
-          <GlassSelect
-            value={provider}
-            options={[
-              { value: '', label: t('draftProviderNone') },
-              { value: 'anthropic', label: 'Anthropic' },
-              { value: 'openai', label: t('draftProviderOpenAI') },
-            ]}
-            onChange={setProvider}
-            ariaLabel={t('draftProvider')}
+    <>
+      <Group title={t('platformPolicy')} note={settings.updated_by ? t('policyUpdatedBy', { who: settings.updated_by }) : undefined}>
+        <SettingRow test="policy-reserve" label={t('policyReserve')} value={formatUSD(lang, settings.start_reserve)} onClick={() => setOpen('reserve')} />
+        <SettingRow test="policy-floor" label={t('policyFloor')} value={formatUSD(lang, settings.overdraft_cap)} onClick={() => setOpen('floor')} />
+        <SettingRow test="policy-draft" label={t('draftProvider')} value={draft?.provider ? draft.model : t('draftOff')} onClick={() => setOpen('draft')} />
+        {known.length > 0 && (
+          <SettingRow
+            test="policy-environments"
+            label={t('latereEnvironments')}
+            // The row names them; the sheet says what each one holds.
+            value={[...new Set(['base', ...environments])].map((n) => environmentLabel(t, n).split(':')[0]).join(', ')}
+            onClick={() => setOpen('environments')}
           />
-        </div>
-      </div>
+        )}
+        <SettingRow test="policy-prices" label={t('priceList')} value={countOf(t, 'modelCount', settings.rates?.models?.length ?? 0)} onClick={() => setOpen('prices')} />
+      </Group>
+      {(open === 'reserve' || open === 'floor') && <AmountSheet {...sheet} part={open} />}
+      {open === 'draft' && <DraftSheet {...sheet} />}
+      {open === 'environments' && <EnvironmentsSheet {...sheet} />}
+      {open === 'prices' && <PricesSheet {...sheet} />}
+    </>
+  )
+}
+
+type PartSheet = {
+  i18n: I18n
+  settings: PlatformSettings
+  busy: boolean
+  onSave: (next: PolicyPatch) => Promise<string>
+  onClose: () => void
+}
+
+// PolicySheet is one part's sheet. A refused save stays in it, with what was
+// typed.
+function PolicySheet({
+  i18n,
+  busy,
+  onSave,
+  onClose,
+  title,
+  next,
+  width,
+  children,
+}: Omit<PartSheet, 'settings'> & { title: string; next: PolicyPatch | null; width?: string; children: React.ReactNode }) {
+  const { t } = i18n
+  const [error, setError] = useState('')
+  return (
+    <Sheet
+      i18n={i18n}
+      title={title}
+      submit={busy ? t('saving') : t('save')}
+      onClose={onClose}
+      onSubmit={() => {
+        if (!next) return
+        setError('')
+        void onSave(next).then((why) => (why ? setError(why) : onClose()))
+      }}
+      ready={!!next}
+      busy={busy}
+      error={error}
+      width={width}
+      test="save-policy"
+    >
+      {children}
+    </Sheet>
+  )
+}
+
+function AmountSheet({ part, settings, ...props }: PartSheet & { part: 'reserve' | 'floor' }) {
+  const { t } = props.i18n
+  const key = part === 'reserve' ? 'start_reserve' : 'overdraft_cap'
+  const label = part === 'reserve' ? t('startReserve') : t('overdraftCap')
+  const id = part === 'reserve' ? 'start-reserve' : 'overdraft-cap'
+  const [value, setValue] = useState(toDollars(settings[key]))
+  const n = parseUSD(value)
+  const next = n !== null && n >= 0 && n !== settings[key] ? { ...inForce(settings), [key]: n } : null
+  return (
+    <PolicySheet {...props} title={label} next={next}>
+      <NumberField i18n={props.i18n} id={id} value={value} onChange={setValue} min={0} ariaLabel={label} />
+      <p className="muted small">{part === 'reserve' ? t('startReserveHint') : t('overdraftHint')}</p>
+    </PolicySheet>
+  )
+}
+
+// DraftSheet picks which model writes a project's description: a protocol, an
+// endpoint and a model id. There is no key field, because a settings row is
+// read by every admin and lands in every backup; the key belongs to the
+// deployment.
+function DraftSheet({ settings, ...props }: PartSheet) {
+  const { t } = props.i18n
+  const [provider, setProvider] = useState(settings.draft?.provider ?? '')
+  const [baseURL, setBaseURL] = useState(settings.draft?.base_url ?? '')
+  const [model, setModel] = useState(settings.draft?.model ?? '')
+  const current = inForce(settings)
+  const draft = { provider: provider.trim(), base_url: baseURL.trim(), model: model.trim() }
+  const next = JSON.stringify(draft) !== JSON.stringify(current.draft) ? { ...current, draft } : null
+  return (
+    <PolicySheet {...props} title={t('draftProvider')} next={next}>
+      <GlassSelect
+        value={provider}
+        options={[
+          { value: '', label: t('draftProviderNone') },
+          { value: 'anthropic', label: 'Anthropic' },
+          { value: 'openai', label: t('draftProviderOpenAI') },
+        ]}
+        onChange={setProvider}
+        ariaLabel={t('draftProvider')}
+      />
+      <p className="muted small">{t('draftModelHint')}</p>
       {provider !== '' && (
-        <>
-          <div className="policy-row">
-            <div className="policy-copy">
-              <label className="admin-label" htmlFor="draft-model">
-                {t('draftModel')}
-              </label>
-              {provider === 'anthropic' && <p className="policy-hint">{t('draftUsesAgentKey')}</p>}
-            </div>
-            <input
-              id="draft-model"
-              className="text policy-input"
-              value={model}
-              placeholder={t('draftModelPlaceholder')}
-              onChange={(e) => setModel(e.target.value)}
-              data-test="draft-model"
-            />
-          </div>
-          {/* Only another vendor needs an address and a key. Anthropic is the
-              one this deployment already runs its sessions on, so choosing it
-              is a model id and nothing else. */}
-          {provider !== 'anthropic' && (
-            <div className="policy-row">
-              <div className="policy-copy">
-                <label className="admin-label" htmlFor="draft-base-url">
-                  {t('draftBaseURL')}
-                </label>
-                {/* The key note sits on the address row, the one that says
-                    this is another vendor's endpoint. */}
-                <p className="policy-hint">{t('draftNeedsOwnKey')}</p>
-              </div>
-              <input
-                id="draft-base-url"
-                className="text policy-input"
-                value={baseURL}
-                placeholder={t('draftBaseURLPlaceholder')}
-                onChange={(e) => setBaseURL(e.target.value)}
-                data-test="draft-base-url"
-              />
-            </div>
-          )}
-        </>
+        <label className="sheet-field">
+          <span>{t('draftModel')}</span>
+          <input className="text" value={model} placeholder={t('draftModelPlaceholder')} onChange={(e) => setModel(e.target.value)} data-test="draft-model" />
+          {provider === 'anthropic' && <span className="muted small">{t('draftUsesAgentKey')}</span>}
+        </label>
       )}
-      {/* Which of the Latere platform's images a session may name. base
-          cannot be turned off: a session that names none runs on it. */}
-      {known.length > 0 && (
-        <div className="policy-row">
-          <div className="policy-copy">
-            <span className="admin-label">{t('latereEnvironments')}</span>
-            <p className="policy-hint">{t('latereEnvironmentsHint')}</p>
-          </div>
-          <div className="policy-checks" data-test="latere-environments">
-            {known.map((name) => (
-              <GlassCheckbox
-                key={name}
-                value={name === 'base' || environments.includes(name)}
-                disabled={name === 'base'}
-                onChange={(on) => toggleEnvironment(name, on)}
-                label={environmentLabel(t, name)}
-              />
-            ))}
-          </div>
-        </div>
+      {/* Only another vendor needs an address and a key. Anthropic is the one
+          this deployment already runs its sessions on. */}
+      {provider !== '' && provider !== 'anthropic' && (
+        <label className="sheet-field">
+          <span>{t('draftBaseURL')}</span>
+          <input className="text" value={baseURL} placeholder={t('draftBaseURLPlaceholder')} onChange={(e) => setBaseURL(e.target.value)} data-test="draft-base-url" />
+          <span className="muted small">{t('draftNeedsOwnKey')}</span>
+        </label>
       )}
-      {settings && <RateCardEditor i18n={i18n} rows={rates} onChange={setRates} problem={card.problem} priceList={settings.price_list} />}
-      {/* One Save at the foot of the card: one request writes the whole
-          policy, so the button sits where it reads as saving all of it. */}
-      <div className="card-foot">
-        {settings?.updated_by && <span className="muted small">{t('policyUpdatedBy', { who: settings.updated_by })}</span>}
-        <button className="btn" data-test="save-policy" disabled={!dirty || busy} onClick={save}>
-          <Ico name="check" size={13} w={2.2} /> {busy ? t('saving') : t('savePolicy')}
-        </button>
+    </PolicySheet>
+  )
+}
+
+// Which of the Latere platform's images a session may name. base cannot be
+// turned off: a session that names none runs on it.
+function EnvironmentsSheet({ settings, ...props }: PartSheet) {
+  const { t } = props.i18n
+  const was = settings.latere_environments ?? ['base']
+  const [environments, setEnvironments] = useState<string[]>(was)
+  const changed = [...environments].sort().join(',') !== [...was].sort().join(',')
+  const toggle = (name: string, on: boolean) => setEnvironments((current) => (on ? [...current.filter((n) => n !== name), name] : current.filter((n) => n !== name)))
+  return (
+    <PolicySheet {...props} title={t('latereEnvironments')} next={changed ? { ...inForce(settings), latere_environments: environments } : null}>
+      <div className="policy-checks" data-test="latere-environments">
+        {(settings.known_latere_environments ?? []).map((name) => (
+          <GlassCheckbox
+            key={name}
+            value={name === 'base' || environments.includes(name)}
+            disabled={name === 'base'}
+            onChange={(on) => toggle(name, on)}
+            label={environmentLabel(t, name)}
+          />
+        ))}
       </div>
-    </div>
+      <p className="muted small">{t('latereEnvironmentsHint')}</p>
+    </PolicySheet>
+  )
+}
+
+function PricesSheet({ settings, ...props }: PartSheet) {
+  const { t } = props.i18n
+  const serverCard = settings.rates ?? { models: [] }
+  const [rates, setRates] = useState<RateDraft[]>(() => serverCard.models.map((m) => draftOf(m)))
+  // Only a card the admin edited is checked and rebuilt, so a row this form
+  // would refuse, such as one priced at zero, is no problem until they touch
+  // the card.
+  const edited = JSON.stringify(rates.map(shownOf)) !== JSON.stringify(serverCard.models.map((m) => shownOf(draftOf(m, -1))))
+  const card = edited ? cardOf(rates, t) : { card: serverCard, problem: '' }
+  const next = edited && card.card && !card.problem && JSON.stringify(card.card) !== JSON.stringify(serverCard) ? { ...inForce(settings), rates: card.card } : null
+  return (
+    <PolicySheet {...props} title={t('priceList')} next={next} width="880px">
+      <RateCardEditor i18n={props.i18n} rows={rates} onChange={setRates} problem={card.problem} priceList={settings.price_list} />
+    </PolicySheet>
   )
 }
 
@@ -570,6 +598,7 @@ function RateCardEditor({
 function PeopleCard({
   i18n,
   people,
+  solvency,
   busy,
   onGrant,
   onRevoke,
@@ -579,16 +608,16 @@ function PeopleCard({
 }: {
   i18n: I18n
   people: GrantView[] | null
+  solvency: number | null
   busy: ReadonlySet<string>
-  onGrant: (email: string, tier: 'user' | 'admin') => void
+  onGrant: (email: string, tier: 'user' | 'admin') => Promise<string>
   onRevoke: (email: string) => void
-  onTopup: (email: string, amount: number) => void
+  onTopup: (email: string, amount: number) => Promise<string>
   onUnfreeze: (email: string) => void
   onRefreeze: (email: string) => void
 }) {
-  const { t } = i18n
-  const [email, setEmail] = useState('')
-  const [tier, setTier] = useState<'user' | 'admin'>('user')
+  const { t, lang } = i18n
+  const [granting, setGranting] = useState(false)
   // Show only the accounts that owe, which are the debts an operator acts on.
   const [owingOnly, setOwingOnly] = useState(false)
   // Which row's top-up is open in the app's own dialog.
@@ -596,22 +625,19 @@ function PeopleCard({
   // Which row's revoke is waiting on a confirmation.
   const [revoking, setRevoking] = useState<GrantView | null>(null)
 
-  const invite = (e: React.FormEvent) => {
-    e.preventDefault()
-    const target = email.trim()
-    if (!target) return
-    onGrant(target, tier)
-    setEmail('')
-  }
-
   const shown = people && owingOnly ? people.filter((p) => p.wallet < 0) : people
 
   return (
     <div className="card">
       <CardHead label={t('people')} icon="users" tone="var(--brand)">
-        <button className={'btn ghost sm' + (owingOnly ? ' active' : '')} style={{ marginLeft: 'auto' }} aria-pressed={owingOnly} onClick={() => setOwingOnly((v) => !v)}>
-          <Ico name="alert" size={12} /> {t('onlyOwing')}
-        </button>
+        <div className="head-actions">
+          <button type="button" className={'btn ghost sm' + (owingOnly ? ' active' : '')} aria-pressed={owingOnly} onClick={() => setOwingOnly((v) => !v)}>
+            {t('onlyOwing')}
+          </button>
+          <button type="button" className="btn sm" data-test="give-access" onClick={() => setGranting(true)}>
+            <Ico name="userPlus" size={13} /> {t('giveAccessStart')}
+          </button>
+        </div>
       </CardHead>
       {shown === null ? (
         <div className="empty">{t('loading')}</div>
@@ -634,101 +660,139 @@ function PeopleCard({
               </Pill>
             )}
             <Tip text={t('walletOf', { email: p.email })}>
-              <span className="muted small tabular member-wallet">{formatUSD(i18n.lang, p.wallet)}</span>
+              <span className="muted small tabular member-wallet">{formatUSD(lang, p.wallet)}</span>
             </Tip>
-            {/* One group, so the controls stay on one line on a phone and end
-                where every other row's do. */}
-            <span className="row-actions">
-              {p.wallet < 0 &&
-                (p.frozen ? (
-                  <button className="btn ghost sm" data-tip={t('unfreezeTitle')} disabled={busy.has('unfreeze:' + p.email)} onClick={() => onUnfreeze(p.email)}>
-                    <Ico name="check" size={12} /> {t('unfreeze')}
-                  </button>
-                ) : (
-                  <button className="btn ghost sm" data-tip={t('refreezeTitle')} disabled={busy.has('refreeze:' + p.email)} onClick={() => onRefreeze(p.email)}>
-                    <Ico name="alert" size={12} /> {t('refreeze')}
-                  </button>
-                ))}
-              <button className="btn ghost sm" disabled={busy.has('topup:' + p.email)} onClick={() => setTopping(p)}>
-                <Ico name="wallet" size={12} /> {busy.has('topup:' + p.email) ? t('saving') : t('topup')}
-              </button>
-              <button className="btn ghost sm danger" disabled={busy.has('revoke:' + p.email)} onClick={() => setRevoking(p)}>
-                <Ico name="x" size={12} w={2} /> {t('revoke')}
-              </button>
-            </span>
+            <RowMenu
+              label={t('moreActions', { name: p.email })}
+              test="person-menu"
+              items={[
+                { label: t('topupStart'), icon: 'wallet', onSelect: () => setTopping(p), disabled: busy.has('topup:' + p.email), test: 'add-credits' },
+                ...(p.wallet < 0
+                  ? [
+                      p.frozen
+                        ? { label: t('unfreeze'), hint: t('unfreezeTitle'), icon: 'check' as const, onSelect: () => onUnfreeze(p.email), disabled: busy.has('unfreeze:' + p.email), test: 'unfreeze' }
+                        : { label: t('refreeze'), hint: t('refreezeTitle'), icon: 'alert' as const, onSelect: () => onRefreeze(p.email), disabled: busy.has('refreeze:' + p.email), test: 'refreeze' },
+                    ]
+                  : []),
+                { label: t('revokeStart'), icon: 'x', onSelect: () => setRevoking(p), disabled: busy.has('revoke:' + p.email), danger: true, test: 'revoke' },
+              ]}
+            />
           </div>
         ))
       )}
-      <form className="field-row" onSubmit={invite}>
-        <input
-          className="text"
-          style={{ flex: 1 }}
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder={t('inviteEmail')}
-          spellCheck={false}
-        />
-        <div style={{ width: 132 }}>
-          <GlassSelect
-            value={tier}
-            onChange={(v) => setTier(v === 'admin' ? 'admin' : 'user')}
-            ariaLabel={t('access')}
-            options={[
-              { value: 'user', label: t('tierUser') },
-              { value: 'admin', label: t('tierAdmin') },
-            ]}
-          />
+      {solvency !== null && (
+        <div className="usage-line admin-solvency" data-tip={t('solvencyTitle')}>
+          {t('solvency')}
+          <span className="v tabular">{formatUSD(lang, solvency)}</span>
         </div>
-        <button className="btn" disabled={busy.has('grant')}>
-          <Ico name="userPlus" size={13} /> {t('grant')}
-        </button>
-      </form>
-      <div style={{ padding: '0 14px 12px' }}>
-        <span className="muted small">{t('grantHint')}</span>
-      </div>
+      )}
+      {granting && <GrantSheet i18n={i18n} busy={busy.has('grant')} onGrant={onGrant} onClose={() => setGranting(false)} />}
       {revoking && (
-        <GlassModal
-          open
+        <Sheet
+          i18n={i18n}
           title={t('adminRevokeTitle')}
+          submit={t('revoke')}
+          danger
           onClose={() => setRevoking(null)}
-          footer={
-            <>
-              <button className="btn ghost" onClick={() => setRevoking(null)}>
-                {t('cancel')}
-              </button>
-              <button
-                className="btn danger"
-                data-test="revoke-confirm"
-                onClick={() => {
-                  onRevoke(revoking.email)
-                  setRevoking(null)
-                }}
-              >
-                {t('revoke')}
-              </button>
-            </>
-          }
+          onSubmit={() => {
+            onRevoke(revoking.email)
+            setRevoking(null)
+          }}
+          test="revoke-confirm"
         >
           <p className="muted">{t('adminRevokeBody', { email: revoking.email })}</p>
-        </GlassModal>
+        </Sheet>
       )}
-      {topping && (
-        <PromptDialog
-          i18n={i18n}
-          title={t('topup')}
-          body={t('topupPrompt', { email: topping.email })}
-          initial="10"
-          parse={parseUSD}
-          confirmLabel={t('save')}
-          cancelLabel={t('cancel')}
-          onCancel={() => setTopping(null)}
-          onConfirm={(n) => {
-            onTopup(topping.email, n)
-            setTopping(null)
-          }}
-        />
-      )}
+      {topping && <TopUpSheet i18n={i18n} email={topping.email} busy={busy.has('topup:' + topping.email)} onTopup={onTopup} onClose={() => setTopping(null)} />}
     </div>
+  )
+}
+
+// TopUpSheet asks how many dollars to add. A refusal stays in it, with the
+// amount.
+function TopUpSheet({
+  i18n,
+  email,
+  busy,
+  onTopup,
+  onClose,
+}: {
+  i18n: I18n
+  email: string
+  busy: boolean
+  onTopup: (email: string, amount: number) => Promise<string>
+  onClose: () => void
+}) {
+  const { t } = i18n
+  const [draft, setDraft] = useState('10')
+  const [error, setError] = useState('')
+  const amount = parseUSD(draft)
+  return (
+    <Sheet
+      i18n={i18n}
+      title={t('topup')}
+      submit={busy ? t('saving') : t('topup')}
+      onClose={onClose}
+      onSubmit={() => {
+        if (amount === null) return
+        setError('')
+        void onTopup(email, amount).then((why) => (why ? setError(why) : onClose()))
+      }}
+      ready={amount !== null && amount >= 0}
+      busy={busy}
+      error={error}
+      test="topup-confirm"
+    >
+      <p className="muted small">{t('topupPrompt', { email })}</p>
+      <NumberField i18n={i18n} value={draft} onChange={setDraft} ariaLabel={t('topup')} />
+    </Sheet>
+  )
+}
+
+function GrantSheet({
+  i18n,
+  busy,
+  onGrant,
+  onClose,
+}: {
+  i18n: I18n
+  busy: boolean
+  onGrant: (email: string, tier: 'user' | 'admin') => Promise<string>
+  onClose: () => void
+}) {
+  const { t } = i18n
+  const [email, setEmail] = useState('')
+  const [tier, setTier] = useState<'user' | 'admin'>('user')
+  const [error, setError] = useState('')
+  return (
+    <Sheet
+      i18n={i18n}
+      title={t('giveAccessTitle')}
+      submit={t('giveAccess')}
+      onClose={onClose}
+      onSubmit={() => {
+        setError('')
+        void onGrant(email.trim(), tier).then((why) => (why ? setError(why) : onClose()))
+      }}
+      ready={!!email.trim()}
+      busy={busy}
+      error={error}
+      test="grant-confirm"
+    >
+      <label className="sheet-field">
+        <span>{t('inviteEmailLabel')}</span>
+        <input className="text" type="email" data-test="grant-email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('inviteEmail')} spellCheck={false} />
+      </label>
+      <GlassSelect
+        value={tier}
+        onChange={(v) => setTier(v === 'admin' ? 'admin' : 'user')}
+        ariaLabel={t('access')}
+        options={[
+          { value: 'user', label: t('tierUser') },
+          { value: 'admin', label: t('tierAdmin') },
+        ]}
+      />
+      <p className="muted small">{t('grantHint')}</p>
+    </Sheet>
   )
 }

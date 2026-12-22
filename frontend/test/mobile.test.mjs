@@ -507,9 +507,9 @@ try {
 
   /* ── People read as columns ── */
 
-  // A table needs the same field in the same place on every row: the tier,
-  // amount and controls line up across rows whatever the tier's width, and the
-  // controls stay on one line.
+  // A table needs the same field in the same place on every row: the amount
+  // and the row's menu line up across rows whatever the pills before them
+  // measure.
   {
     const page = await open('/console')
     await page.waitForSelector('.member-row')
@@ -524,25 +524,23 @@ try {
         }
         return {
           h: Math.round(r.getBoundingClientRect().height),
-          controls: r.querySelectorAll('.row-actions button').length,
-          actions: at('.row-actions'),
+          actions: at('.row-menu'),
           money: at('.member-wallet'),
         }
       }),
     )
     check(rows.length >= 3, `the console listed ${rows.length} people; this measures alignment across rows`)
     if (rows.some((r) => !r.actions)) {
-      fail('a person’s controls are loose in the row; grouped is what lets every row end them in the same place')
+      fail('a person’s row has no menu for what can be done to them')
       await page.close()
-      throw new Error('people rows have no control group')
+      throw new Error('people rows have no menu')
     }
     const edges = new Set(rows.map((r) => r.actions.r))
-    check(edges.size === 1, `the controls end at ${[...edges].join(', ')} — every row puts them somewhere else`)
-    const plain = rows.filter((r) => r.controls === 2)
-    const money = new Set(plain.map((r) => r.money.l))
-    check(money.size === 1, `the amount starts at ${[...money].join(', ')}; the tier beside it is still setting the column`)
-    for (const r of plain) {
-      check(r.h <= 100, `a person's row is ${r.h}px tall on a phone; it is an address, a tier, an amount and two controls`)
+    check(edges.size === 1, `the menus end at ${[...edges].join(', ')}: every row puts them somewhere else`)
+    const money = new Set(rows.map((r) => r.money.r))
+    check(money.size === 1, `the amounts end at ${[...money].join(', ')}; the pills beside them are still setting the column`)
+    for (const r of rows) {
+      check(r.h <= 100, `a person's row is ${r.h}px tall on a phone; it is an address, a tier, an amount and a menu`)
     }
     await page.close()
   }

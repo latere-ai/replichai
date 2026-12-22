@@ -4,7 +4,7 @@
 // The project screen: a project's title and description, and its
 // tabs for the papers and their sessions, what the project found, and who works
 // in it, with the members card, the findings cards and the verdict rows that
-// fill them. The papers card, the credits card and publishing are modules of
+// fill them. The papers card, the credits row and publishing are modules of
 // their own.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -37,12 +37,12 @@ import { blockerTab, generic } from '../errors'
 import { Ico } from '../icons'
 import { pathOf, type ProjectTab, type SessionTab } from '../routes'
 import { gradeable, groupByPaper, type Grouped, type PaperGroup } from '../papers'
-import { openFromRow, Pill, RowLink, Tip } from '../ui'
+import { openFromRow, Pill, RowLink, Sheet, Tip } from '../ui'
 import { isMine } from '../account'
 import { invalidateProjects } from '../projects-store'
 import { CardHead, Empty, Initials, NotReadable, Tab, VisibilityBadge } from './shared'
 import { PublishedCard, PublishWizard } from './publish'
-import { ProjectCreditsCard } from './wallet'
+import { ProjectCreditsRow } from './wallet'
 import { Decomposition, verdictLabel } from './session'
 import { PapersCard } from './papers'
 
@@ -333,6 +333,9 @@ export function ProjectScreen({
   // banner says why.
   const isOwner = project != null && isMine(me, project.owner) && !project.deleted_at
   const [publishing, setPublishing] = useState(false)
+  // Whether the sheet that moves credits is up. The papers card opens it too,
+  // when a run cannot start for want of them.
+  const [movingCredits, setMovingCredits] = useState(false)
   // Why a restore did not land, shown in the banner that offered it.
   const [restoreErr, setRestoreErr] = useState('')
   // A publish refusal names the sessions in the way; this is the way to them.
@@ -395,7 +398,8 @@ export function ProjectScreen({
               canEdit={isOwner && !project.deleted_at}
               onSaved={changed}
             />
-            {project.visibility === 'public' && project.signed_off_at && (
+            {/* The collaborators tab carries the whole sign-off record. */}
+            {tab !== 'people' && project.visibility === 'public' && project.signed_off_at && (
               <div className="detail-meta">
                 <Ico name="check" size={12} w={2.2} style={{ color: 'var(--ok)' }} />
                 {t('publishedNote', { when: dateOnly(i18n.lang, project.signed_off_at) })}
@@ -405,7 +409,7 @@ export function ProjectScreen({
           {/* Publishing is offered here, on the project, and only here. Once it
               is public, the Members tab shows the sign-off record. */}
           {isOwner && project.visibility === 'private' && !project.deleted_at && (
-            <button className="btn" data-test="publish-project" onClick={() => setPublishing(true)}>
+            <button className="btn ghost" data-test="publish-project" onClick={() => setPublishing(true)}>
               <Ico name="globe" size={13} /> {t('publishStart')}
             </button>
           )}
@@ -444,9 +448,9 @@ export function ProjectScreen({
           </div>
         )}
         {tab === 'sessions' && (
-          // The work on the left, the standing facts on the right, so the
-          // sessions, the reason the tab exists, stay at the top.
-          <div className="detail-grid">
+          // One column: the papers with what each run found, then what is set
+          // for the project.
+          <div className="detail-grid detail-column">
             <PapersCard
               i18n={i18n}
               me={me}
@@ -458,26 +462,25 @@ export function ProjectScreen({
               onOpenSession={(s) => onOpenSession(s.id, s.ref, project.title)}
               onChanged={onSpent}
               onRefresh={changed}
+              onAllocate={credits && !project.deleted_at ? () => setMovingCredits(true) : undefined}
+              // Per paper, because a project holds many and only a session has
+              // findings: one rate for the project would show one paper's
+              // result under another's name.
+              findings={(g) => <LatestFindings i18n={i18n} group={g} onOpen={(s) => onOpenSession(s.id, s.ref, project.title, 'verdict')} />}
             />
-            <div className="stack">
-              {/* Money cannot move in or out of a trashed project either, so the
-                  card that moves it goes with the rest of the owner controls. */}
-              {credits && !project.deleted_at && <ProjectCreditsCard i18n={i18n} projectID={id} credits={credits} onMoved={onSpent} onTopUp={onTopUp} />}
-              {/* One card per paper that has a graded session, not one rate
-                  for the project: a project holds papers, and only a session
-                  has findings. */}
-              <LatestFindings i18n={i18n} grouped={grouped} onOpen={(s) => onOpenSession(s.id, s.ref, project.title, 'verdict')} />
-            </div>
+            {/* Money cannot move in or out of a trashed project either, so the
+                row that moves it goes with the rest of the owner controls. */}
+            {credits && !project.deleted_at && (
+              <ProjectCreditsRow i18n={i18n} projectID={id} credits={credits} open={movingCredits} onOpen={setMovingCredits} onMoved={onSpent} onTopUp={onTopUp} />
+            )}
           </div>
         )}
         {tab === 'verdict' && (
           <ProjectVerdicts i18n={i18n} projectId={project.id} grouped={grouped} onOpen={(s) => onOpenSession(s.id, s.ref, project.title, 'verdict')} />
         )}
         {tab === 'people' && isOwner && (
-          <div className="detail-grid">
-            <div className="stack">
-              <Members i18n={i18n} projectID={id} />
-            </div>
+          <div className="detail-grid detail-column">
+            <Members i18n={i18n} projectID={id} />
             {project.visibility === 'public' && <PublishedCard i18n={i18n} project={project} signerHandle={signerHandle} onWithdrawn={changed} />}
           </div>
         )}
@@ -486,33 +489,21 @@ export function ProjectScreen({
   )
 }
 
-// LatestFindings summarizes the newest graded session of each paper the project
-// holds: its inner-loop decomposition and the open-science scorecard. It is per
-// paper because a project holds many, and one rate for the project would show
-// one paper's result under another's name. Each card names the session it read
-// and links to it.
-function LatestFindings({ i18n, grouped, onOpen }: { i18n: I18n; grouped: Grouped; onOpen: (job: Job) => void }) {
+// LatestFindings reads the newest graded session of one paper and says what it
+// found: the verdict, the inner-loop decomposition and the open-science
+// scorecard. A paper whose newest published session has none renders nothing
+// rather than a zeroed block: a decomposition of nought components is not a
+// finding about the paper.
+function LatestFindings({ i18n, group, onOpen }: { i18n: I18n; group: PaperGroup; onOpen: (job: Job) => void }) {
   // `done` and a repository, not "terminal and a repository". RepoName marks
   // that publishing began and `publishing → failed` is legal, so a paper
   // whose newest session reached publishing and then failed would select that
   // session, find no findings on it, and hide the graded run underneath.
-  const cards = grouped.papers
-    .map((g) => ({ paper: g.paper, job: g.sessions.find((s) => s.phase === 'done' && !!s.repo_name) }))
-    .filter((c): c is { paper: PaperGroup['paper']; job: Job } => !!c.job)
-  if (cards.length === 0) return null
-  return (
-    <div className="findings-rail">
-      {cards.map((c) => (
-        <LatestFindingsCard key={c.paper.key} i18n={i18n} paper={c.paper} job={c.job} onOpen={() => onOpen(c.job)} />
-      ))}
-    </div>
-  )
+  const job = group.sessions.find((s) => s.phase === 'done' && !!s.repo_name)
+  return job ? <FindingsBlock key={job.id} i18n={i18n} job={job} onOpen={() => onOpen(job)} /> : null
 }
 
-// LatestFindingsCard reads one session's findings. A paper whose newest
-// published session has none renders nothing rather than a zeroed card: a
-// decomposition of nought components is not a finding about the paper.
-function LatestFindingsCard({ i18n, paper, job, onOpen }: { i18n: I18n; paper: PaperGroup['paper']; job: Job; onOpen: () => void }) {
+function FindingsBlock({ i18n, job, onOpen }: { i18n: I18n; job: Job; onOpen: () => void }) {
   const { t } = i18n
   const [f, setF] = useState<Findings | null>(null)
   useEffect(() => {
@@ -528,46 +519,46 @@ function LatestFindingsCard({ i18n, paper, job, onOpen }: { i18n: I18n; paper: P
   const r = rate(f.components)
   const scores = f.scorecard ?? []
   return (
-    <div className="card card-pad stack" style={{ gap: 12 }}>
-      <div className="stack" style={{ gap: 3 }}>
-        <span className="eyebrow">{t('latestSessionInner')}</span>
-        <span className="small muted" title={paper.title}>
-          {paper.title || paper.ref}
-        </span>
-      </div>
-      {/* The counts lead and the rate follows as their footnote, at the size of
-          the line it sits in: the components are what can be checked, and a
-          large number is what a reader would have to trust. */}
-      <div className="stack" style={{ gap: 6 }}>
-        <CountLine tone="var(--ok)" label={t('outVerified')} n={f.components.verified} total={f.components.total} />
-        <CountLine tone="var(--warn)" label={t('outPartial')} n={f.components.partial} total={f.components.total} />
-        <CountLine tone="var(--fg-3)" label={t('outBlocked')} n={f.components.blocked} total={f.components.total} />
-      </div>
-      <div className="findings-decomp">
-        <Decomposition c={f.components} />
-        <span>
-          {t('innerLoopRate')} {r !== null && <span className="findings-rate">{r.toFixed(2)}</span>}
-        </span>
-        <span>{countOf(t, 'ofComponents', f.components.total)}</span>
-      </div>
-      {scores.length > 0 && (
-        <div className="stack" style={{ gap: 7, paddingTop: 4, borderTop: '1px solid var(--border)' }}>
-          <span className="eyebrow">{t('scorecard')}</span>
-          {CRITERIA.map((c) => {
-            const sc = scoreOf(f, c)
-            if (!sc) return null
-            return (
-              <div key={c} className="score-row">
-                <span className="score-mark" style={{ color: sc.found ? 'var(--ok)' : 'var(--err)' }}>{sc.found ? '✓' : '✕'}</span>
-                <span style={{ color: 'var(--fg-2)' }}>{t(scoreKey(c))}</span>
-              </div>
-            )
-          })}
+    <div className="findings-rail">
+      <div className="card findings-block">
+        <div className="findings-top">
+          <span className="findings-verdict" style={{ color: verdictTone(f.verdict) }}>
+            {verdictLabel(f.verdict)}
+          </span>
+          <span className="muted small">{t('latestSessionInner')}</span>
+          <button type="button" className="btn ghost sm" onClick={onOpen}>
+            <Ico name="gauge" size={12} /> {t('openVerdict')}
+          </button>
         </div>
-      )}
-      <button className="btn ghost sm" onClick={onOpen}>
-        <Ico name="gauge" size={12} /> {t('openVerdict')}
-      </button>
+        {/* The counts lead and the rate follows as their footnote, at the size
+            of the line it sits in: the components are what can be checked, and
+            a large number is what a reader would have to trust. */}
+        <div className="findings-counts">
+          <CountLine tone="var(--ok)" label={t('outVerified')} n={f.components.verified} total={f.components.total} />
+          <CountLine tone="var(--warn)" label={t('outPartial')} n={f.components.partial} total={f.components.total} />
+          <CountLine tone="var(--fg-3)" label={t('outBlocked')} n={f.components.blocked} total={f.components.total} />
+        </div>
+        <div className="findings-decomp">
+          <Decomposition c={f.components} />
+          <span>
+            {t('innerLoopRate')} {r !== null && <span className="findings-rate">{r.toFixed(2)}</span>}
+          </span>
+          <span>{countOf(t, 'ofComponents', f.components.total)}</span>
+        </div>
+        {scores.length > 0 && (
+          <div className="findings-scores" aria-label={t('scorecard')}>
+            {CRITERIA.map((c) => {
+              const sc = scoreOf(f, c)
+              if (!sc) return null
+              return (
+                <span key={c} className="findings-score">
+                  <span style={{ color: sc.found ? 'var(--ok)' : 'var(--err)' }}>{sc.found ? '✓' : '✕'}</span> {t(scoreKey(c))}
+                </span>
+              )
+            })}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -577,18 +568,18 @@ function LatestFindingsCard({ i18n, paper, job, onOpen }: { i18n: I18n; paper: P
 const scoreKey = (c: Criterion) =>
   c === 'code' ? 'critCode' : c === 'data' ? 'critData' : c === 'license' ? 'critLicense' : c === 'preregistration' ? 'critPreregistration' : 'critSupplement'
 
-// CountLine is one row of the decomposition legend: a swatch, a label, and the
-// count over its total. The total is repeated on every line because the number
-// that matters is the share, not the count.
+// CountLine is one entry of the decomposition legend: a swatch, a label, and
+// the count over its total. The total is repeated on every entry because the
+// number that matters is the share, not the count.
 function CountLine({ tone, label, n, total }: { tone: string; label: string; n: number; total: number }) {
   return (
-    <div className="score-row">
-      <span style={{ width: 7, height: 7, borderRadius: 2, background: tone, flex: 'none' }} />
-      <span style={{ color: 'var(--fg-2)' }}>{label}</span>
-      <span className="small tabular" style={{ marginLeft: 'auto', color: 'var(--fg-1)' }}>
+    <span className="findings-count">
+      <span className="findings-swatch" style={{ background: tone }} />
+      {label}
+      <b className="tabular">
         {n} / {total}
-      </span>
-    </div>
+      </b>
+    </span>
   )
 }
 
@@ -656,7 +647,9 @@ function VerdictRow({ i18n, paper, job, href, onOpen }: { i18n: I18n; paper: Pap
         </RowLink>
       </span>
       <span className="muted small">{job.created_at ? dateOnly(i18n.lang, job.created_at) : ''}</span>
-      {repro?.review && <Pill tone={repro.review === 'clear' ? 'ok' : 'warn'}>{repro.review}</Pill>}
+      {repro?.review && (
+        <Pill tone={repro.review === 'clear' ? 'ok' : 'warn'}>{t(repro.review === 'clear' ? 'shareCleared' : 'shareNotCleared')}</Pill>
+      )}
       <span className="verdict-cell" style={{ color: tone }} data-test="paper-verdict">
         {findings ? (
           <>
@@ -690,8 +683,7 @@ function decompositionOf(f: Findings): string {
 function Members({ i18n, projectID }: { i18n: I18n; projectID: string }) {
   const { t } = i18n
   const [members, setMembers] = useState<Member[]>([])
-  const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [err, setErr] = useState('')
   const refresh = useCallback(() => {
     listMembers(projectID).then((m) => setMembers(m ?? [])).catch(() => setMembers([]))
@@ -700,21 +692,6 @@ function Members({ i18n, projectID }: { i18n: I18n; projectID: string }) {
     refresh()
   }, [refresh])
 
-  const invite = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!email.trim() || busy) return
-    setBusy(true)
-    setErr('')
-    try {
-      await addMember(projectID, email.trim())
-      setEmail('')
-      refresh()
-    } catch {
-      setErr(t('inviteError'))
-    } finally {
-      setBusy(false)
-    }
-  }
   // A refused removal is reported, so a member still listed after the re-read
   // does not look like a removal that worked.
   const drop = async (target: string) => {
@@ -728,7 +705,13 @@ function Members({ i18n, projectID }: { i18n: I18n; projectID: string }) {
   }
   return (
     <div className="card">
-      <CardHead label={t('members')} icon="users" tone="var(--brand)" />
+      <CardHead label={t('members')} icon="users" tone="var(--brand)">
+        <span className="head-actions">
+          <button type="button" className="btn sm" data-test="invite" onClick={() => setInviting(true)}>
+            <Ico name="userPlus" size={13} /> {t('inviteStart')}
+          </button>
+        </span>
+      </CardHead>
       {members.length === 0 ? (
         <Empty icon="userPlus" text={t('noMembers')} />
       ) : (
@@ -749,16 +732,45 @@ function Members({ i18n, projectID }: { i18n: I18n; projectID: string }) {
           </div>
         ))
       )}
-      <form className="field-row" onSubmit={invite}>
-        <input className="text" style={{ flex: 1 }} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('inviteEmail')} spellCheck={false} />
-        <button className="btn" disabled={busy}>
-          <Ico name="mail" size={13} /> {busy ? t('submitting') : t('invite')}
-        </button>
-      </form>
-      <div style={{ padding: '0 14px 12px' }}>
-        <span className="muted small">{t('inviteHint')}</span>
-      </div>
       {err && <p className="err small" style={{ padding: '0 14px 12px' }}>{err}</p>}
+      {inviting && (
+        <InviteSheet
+          i18n={i18n}
+          projectID={projectID}
+          onClose={() => setInviting(false)}
+          onInvited={() => {
+            setInviting(false)
+            refresh()
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function InviteSheet({ i18n, projectID, onClose, onInvited }: { i18n: I18n; projectID: string; onClose: () => void; onInvited: () => void }) {
+  const { t } = i18n
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const invite = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      await addMember(projectID, email.trim())
+      onInvited()
+    } catch {
+      setErr(t('inviteError'))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet i18n={i18n} title={t('inviteTitle')} submit={busy ? t('submitting') : t('invite')} onSubmit={invite} onClose={onClose} ready={!!email.trim()} busy={busy} error={err} test="invite-confirm">
+      <label className="field">
+        {t('inviteEmailLabel')}
+        <input className="text" type="email" data-test="invite-email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('inviteEmail')} spellCheck={false} />
+      </label>
+      <p className="sheet-hint">{t('inviteHint')}</p>
+    </Sheet>
   )
 }

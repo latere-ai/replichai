@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { GlassModal } from 'latere-ui/react'
+import { GlassModal, GlassPopover } from 'latere-ui/react'
 import { stepDollars, typedDollars } from './money'
 import { createPortal } from 'react-dom'
 import { Ico, type IconName } from './icons'
@@ -180,70 +180,242 @@ export function NumberField({
   )
 }
 
-/* ── Prompt ── */
+/* ── Sheet ── */
 
-// PromptDialog asks for one number in the app's own dialog. window.prompt draws
-// a chrome-owned box that ignores the theme, cannot be styled, and blocks the
-// whole tab while it is up.
-export function PromptDialog({
+// Sheet is the dialog that makes one change. Its title says which, its body is
+// the few fields the change needs, and its button says the verb, so a page
+// shows what is set and holds no open form. Enter sends it, and it opens on its
+// first field. A refusal is shown inside it, with everything typed still there.
+export function Sheet({
   i18n,
   title,
-  body,
-  initial,
-  confirmLabel,
-  cancelLabel,
-  onCancel,
-  onConfirm,
-  parse,
+  submit,
+  onSubmit,
+  onClose,
+  ready = true,
+  busy = false,
+  error,
+  width,
+  test,
+  danger,
+  children,
 }: {
   i18n: I18n
   title: string
-  body: string
-  initial: string
-  confirmLabel: string
-  cancelLabel: string
-  onCancel: () => void
-  onConfirm: (value: number) => void
-  // parse reads the field into the number the caller wants. It exists because
-  // what somebody types and what the caller stores are not always the same
-  // unit: dollars typed, micro-USD stored. Null means "not a number yet", and
-  // the confirm button stays disabled. Defaults to a non-negative integer.
-  parse?: (text: string) => number | null
+  // The change takes something away, so its button says so in the warning tone.
+  danger?: boolean
+  // The verb on the button.
+  submit: string
+  onSubmit: () => void
+  onClose: () => void
+  // Whether everything the change needs is there.
+  ready?: boolean
+  busy?: boolean
+  error?: ReactNode
+  width?: string
+  // The data-test of the button that makes the change.
+  test?: string
+  children: ReactNode
 }) {
-  const [draft, setDraft] = useState(initial)
-  // The field takes focus on open, so typing can start at once. It is moved
-  // there from an effect rather than through autoFocus: the dialog's focus trap
-  // records what had focus when it opened, to return it on close, and that has
-  // to be the control that opened the dialog, not this field. The dialog's
-  // effects run before this one, since it is a child.
-  const field = useId()
+  const form = useId()
+  // The field is focused from an effect rather than through autoFocus: the
+  // dialog's focus trap records what had focus when it opened, to return it on
+  // close, and that has to be the control that opened the sheet.
   useEffect(() => {
-    document.getElementById(field)?.focus()
-  }, [field])
-  const read = parse ?? ((text: string) => (Number.isInteger(Number.parseInt(text, 10)) ? Number.parseInt(text, 10) : null))
-  const parsed = read(draft)
-  const valid = parsed !== null && parsed >= 0
+    const el = document.getElementById(form)
+    el?.querySelector<HTMLElement>('input:not([type="hidden"]), textarea')?.focus()
+  }, [form])
+  // The request goes on whether or not the sheet is up, so it stays until the
+  // answer is in.
+  const close = () => {
+    if (!busy) onClose()
+  }
   return (
     <GlassModal
       open
       title={title}
-      onClose={onCancel}
+      width={width}
+      onClose={close}
+      closeOnScrim={!busy}
       footer={
         <>
-          <button className="btn ghost" onClick={onCancel}>
-            {cancelLabel}
+          <button type="button" className="btn ghost" onClick={close} disabled={busy}>
+            {i18n.t('cancel')}
           </button>
-          <button className="btn" disabled={!valid} onClick={() => valid && parsed !== null && onConfirm(parsed)}>
-            {confirmLabel}
+          <button type="submit" form={form} className={danger ? 'btn ghost danger' : 'btn'} disabled={!ready || busy} data-test={test}>
+            {submit}
           </button>
         </>
       }
     >
-      <p className="muted small" style={{ margin: 0, lineHeight: 1.6 }}>
-        {body}
-      </p>
-      <NumberField i18n={i18n} id={field} value={draft} onChange={setDraft} ariaLabel={title} width={132} />
+      <form
+        id={form}
+        className="sheet"
+        aria-label={title}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ready && !busy) onSubmit()
+        }}
+      >
+        {children}
+        {error && (
+          <p className="err small sheet-err" role="alert">
+            <Ico name="alert" size={13} /> {error}
+          </p>
+        )}
+      </form>
     </GlassModal>
+  )
+}
+
+/* ── Grouped rows ── */
+
+// Group is a set of rows under one heading: settings, people, papers. `action`
+// is the one quiet control the heading offers.
+export function Group({ title, action, note, children, ...rest }: { title?: ReactNode; action?: ReactNode; note?: ReactNode; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'title'>) {
+  return (
+    <section {...rest} className={'group' + (rest.className ? ' ' + rest.className : '')}>
+      {(title || action) && (
+        <div className="group-top">
+          {title && <h2 className="group-title">{title}</h2>}
+          {action && <div className="group-action">{action}</div>}
+        </div>
+      )}
+      <div className="group-rows">{children}</div>
+      {note && <p className="group-note">{note}</p>}
+    </section>
+  )
+}
+
+// SettingRow is one thing that is set: its name and what it is set to. With
+// onClick the whole row opens the sheet that changes it.
+export function SettingRow({ label, value, hint, onClick, test }: { label: ReactNode; value?: ReactNode; hint?: ReactNode; onClick?: () => void; test?: string }) {
+  const inner = (
+    <>
+      <span className="setting-label">
+        {label}
+        {hint && <span className="setting-hint">{hint}</span>}
+      </span>
+      <span className="setting-value">{value}</span>
+      {onClick && <Ico name="chevronRight" size={14} className="setting-go" />}
+    </>
+  )
+  return onClick ? (
+    <button type="button" className="setting" onClick={onClick} data-test={test}>
+      {inner}
+    </button>
+  ) : (
+    <div className="setting" data-test={test}>
+      {inner}
+    </div>
+  )
+}
+
+/* ── Menu ── */
+
+export type MenuEntry = {
+  label: string
+  icon?: IconName
+  // A download or another address: the item is a real link, so the browser
+  // saves or opens it itself.
+  href?: string
+  // What choosing it does, where the label alone does not say.
+  hint?: string
+  onSelect?: () => void
+  danger?: boolean
+  disabled?: boolean
+  test?: string
+}
+
+const focusFirst = (el: HTMLElement | null) => {
+  if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
+}
+
+// RowMenu holds what else can be done with one row, behind a single button.
+// The menu closes and gives the button its focus back before an item acts, so
+// a dialog the item opens returns there when it closes.
+export function RowMenu({ label, items, test }: { label: string; items: (MenuEntry | false | null | undefined)[]; test?: string }) {
+  const shown = items.filter(Boolean) as MenuEntry[]
+  if (shown.length === 0) return null
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? -1 : null
+    if (to === null) return
+    e.preventDefault()
+    all[(to + all.length) % all.length]?.focus()
+  }
+  return (
+    <GlassPopover
+      className="row-menu"
+      surface="solid"
+      placement="bottom-end"
+      trigger={({ open, id }) => (
+        <button type="button" className="icon-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} data-test={test}>
+          <Ico name="more" size={15} w={2} />
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <div className="menu" role="menu" aria-label={label} onKeyDown={move} ref={focusFirst}>
+          {shown.map((item) => {
+            const body = (
+              <>
+                {item.icon && <Ico name={item.icon} size={14} />}
+                {item.hint ? (
+                  <span>
+                    {item.label}
+                    <span className="menu-hint">{item.hint}</span>
+                  </span>
+                ) : (
+                  item.label
+                )}
+              </>
+            )
+            const cls = 'menu-item' + (item.danger ? ' danger' : '')
+            return item.href ? (
+              <a key={item.label} role="menuitem" className={cls} href={item.href} data-test={item.test} onClick={close}>
+                {body}
+              </a>
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                className={cls}
+                disabled={item.disabled}
+                data-test={item.test}
+                onClick={() => {
+                  close()
+                  item.onSelect?.()
+                }}
+              >
+                {body}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </GlassPopover>
+  )
+}
+
+/* ── States ── */
+
+// LoadFailed says that a read did not arrive and offers it again, so a failure
+// never looks like an empty list.
+export function LoadFailed({ i18n, text, onRetry }: { i18n: I18n; text: string; onRetry: () => void }) {
+  return (
+    <div className="empty" role="alert">
+      <span className="empty-ico">
+        <Ico name="alert" size={17} />
+      </span>
+      {text}
+      <button type="button" className="btn ghost sm" onClick={onRetry}>
+        {i18n.t('retry')}
+      </button>
+    </div>
   )
 }
 

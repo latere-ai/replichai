@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Settings: one screen with a sub-tab per real path. Account is what you are
-// on the platform, Profile is what you publish as. The profile fields
-// themselves are shared with the publish wizard and live in shared.tsx.
+// on the platform, Profile is what you publish as, one row per field. The
+// fields are shared with the publish wizard and live in shared.tsx.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getProfile, type Me, type Profile, saveProfile } from '../api'
 import { type I18n } from '../i18n'
 import { profileSaveErrText } from '../errors'
 import { Ico } from '../icons'
 import { type Navigate, type SettingsTab } from '../routes'
 import { GlassSwitch } from 'latere-ui/react'
-import { Seams } from '../ui'
+import { Group, LoadFailed, Seams, SettingRow, Sheet } from '../ui'
 import { useTheme } from '../theme'
-import { Avatar, ProfileFields, type TextField, ThemeSwitcher, TierPill } from './shared'
+import { Avatar, profileFields, type TextField, ThemeSwitcher, TierPill } from './shared'
 
 // SettingsScreen shows the Account and Profile sub-tabs, each a real path.
 // Switching a tab navigates, so Back returns to the previous tab and a link
@@ -65,7 +65,7 @@ export function SettingsScreen({
 function AccountCard({ i18n, me, theme }: { i18n: I18n; me: Me; theme: ReturnType<typeof useTheme> }) {
   const { t } = i18n
   return (
-    <div className="card card-pad stack">
+    <>
       <div className="profile-head">
         <Avatar me={me} size={44} />
         <div className="profile-id">
@@ -73,110 +73,147 @@ function AccountCard({ i18n, me, theme }: { i18n: I18n; me: Me; theme: ReturnTyp
           {me.name && <div className="profile-email">{me.email}</div>}
         </div>
       </div>
-      <div className="usage-rows">
-        <div className="usage-line">
-          <Ico name="key" size={13} style={{ color: 'var(--brand)' }} />
-          {t('access')}
-          <span className="v">
-            <TierPill i18n={i18n} tier={me.tier} />
-          </span>
-        </div>
-        <div className="usage-line">
-          <Ico name={theme.theme === 'dark' ? 'moon' : 'sun'} size={13} style={{ color: 'var(--warn)' }} />
-          {t('theme')}
-          <span className="v">
-            <ThemeSwitcher i18n={i18n} theme={theme} />
-          </span>
-        </div>
-      </div>
-      <a className="btn ghost" href="/logout" style={{ justifyContent: 'center' }}>
+      <Group>
+        <SettingRow label={t('access')} value={<TierPill i18n={i18n} tier={me.tier} />} />
+        <SettingRow label={t('theme')} value={<ThemeSwitcher i18n={i18n} theme={theme} />} />
+      </Group>
+      <a className="btn ghost" href="/logout" style={{ alignSelf: 'flex-start' }}>
         <Ico name="logOut" size={13} /> {t('signOut')}
       </a>
-    </div>
+    </>
   )
 }
 
-// ProfileCard edits the researcher identity a sign-off is published under. It
-// is a default, not the record: a published project reports the snapshot taken
-// when it was signed, so editing here changes nothing already public.
+// ProfileCard is the researcher identity a sign-off is published under. It is a
+// default, not the record: a published project reports the snapshot taken when
+// it was signed, so editing here changes nothing already public.
 function ProfileCard({ i18n }: { i18n: I18n }) {
   const { t } = i18n
   const [p, setP] = useState<Profile | null>(null)
+  // A profile that did not arrive is not an empty one: saving over it would
+  // send blanks, so nothing is offered until it is read.
+  const [failed, setFailed] = useState(false)
+  const [editing, setEditing] = useState<TextField | null>(null)
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [err, setErr] = useState('')
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setFailed(false)
     getProfile()
       .then((got) => setP(got ?? {}))
-      .catch(() => setP({}))
+      .catch(() => setFailed(true))
   }, [])
+  useEffect(load, [load])
 
-  const set = (k: TextField) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setP((cur) => ({ ...(cur ?? {}), [k]: e.target.value }))
-    setSaved(false)
-    setErr('')
-  }
-  const setPublic = (on: boolean) => {
-    setP((cur) => ({ ...(cur ?? {}), public: on }))
-    setSaved(false)
-    setErr('')
-  }
-
-  const save = async () => {
-    if (!p || busy) return
+  // Sends the whole profile with one change in it, and says why if refused.
+  const save = async (change: Partial<Profile>): Promise<boolean> => {
+    if (!p || busy) return false
     setBusy(true)
     setErr('')
     try {
-      setP(await saveProfile(p))
-      setSaved(true)
+      setP(await saveProfile({ ...p, ...change }))
+      return true
     } catch (e) {
       setErr(profileSaveErrText(t, e))
+      return false
     } finally {
       setBusy(false)
     }
   }
+  const done = () => {
+    setEditing(null)
+    setErr('')
+  }
 
-  if (!p) return null
+  if (failed) return <LoadFailed i18n={i18n} text={t('profileLoadFailed')} onRetry={load} />
+  if (!p) return <div className="empty">{t('loading')}</div>
+  const fields = profileFields(t)
+  const field = fields.find((f) => f.k === editing)
   return (
-    <div className="card card-pad stack">
-      <div>
-        <span className="eyebrow eyebrow-ico">
-          <Ico name="user" size={12} /> {t('profileTitle')}
-        </span>
-        <p className="muted small" style={{ lineHeight: 1.6, margin: '8px 0 0' }}>
-          {t('profileIntro')}
-        </p>
-      </div>
-      <ProfileFields i18n={i18n} p={p} set={set} />
+    <>
+      <Group title={t('profileTitle')} note={t('profileIntro')}>
+        {fields.map((f) => (
+          <SettingRow
+            key={f.k}
+            test={'profile-' + f.k}
+            label={f.label}
+            value={p[f.k] || <span className="muted">{t('notSet')}</span>}
+            onClick={() => {
+              setErr('')
+              setEditing(f.k)
+            }}
+          />
+        ))}
+      </Group>
 
       {/* The public page is a decision, not a field. Turning it on publishes
           nothing new, since every one of these fields already appears on any
           sign-off; it publishes the aggregation, and that is its owner's call
           to make. */}
-      <div className="stack" style={{ gap: 8 }}>
-        <GlassSwitch value={!!p.public} onChange={setPublic} label={t('profilePublicLabel')} />
-        <span className="muted small" style={{ lineHeight: 1.6 }}>
-          {t('profilePublicHint')}
-        </span>
-        {p.public && p.handle && (
-          <a className="mono small" href={`/u/${p.handle}`}>
-            /u/{p.handle}
-          </a>
-        )}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button className="btn" disabled={busy} onClick={save}>
-          <Ico name="check" size={13} w={2.2} /> {busy ? t('saving') : t('save')}
-        </button>
-        {saved && (
-          <span className="attestation" style={{ color: 'var(--ok)' }}>
-            {t('profileSaved')}
+      <Group note={t('profilePublicHint')}>
+        <div className="setting">
+          <span className="setting-label">
+            {t('profilePublicLabel')}
+            {p.public && p.handle && (
+              <a className="setting-hint link" href={`/u/${p.handle}`}>
+                /u/{p.handle}
+              </a>
+            )}
           </span>
-        )}
-      </div>
-      {err && <p className="err small" style={{ margin: 0 }}>{err}</p>}
-    </div>
+          <span className="setting-value">
+            <GlassSwitch
+              value={!!p.public}
+              disabled={busy}
+              onChange={(on) => void save({ public: on })}
+              label={t('profilePublicLabel')}
+            />
+          </span>
+        </div>
+      </Group>
+      {err && !field && (
+        <p className="err small" role="alert">
+          {err}
+        </p>
+      )}
+
+      {field && (
+        <FieldSheet
+          key={field.k}
+          i18n={i18n}
+          field={field}
+          value={p[field.k] ?? ''}
+          busy={busy}
+          error={err}
+          onClose={done}
+          onSave={(v) => void save({ [field.k]: v }).then((ok) => ok && done())}
+        />
+      )}
+    </>
+  )
+}
+
+function FieldSheet({
+  i18n,
+  field,
+  value,
+  busy,
+  error,
+  onSave,
+  onClose,
+}: {
+  i18n: I18n
+  field: ReturnType<typeof profileFields>[number]
+  value: string
+  busy: boolean
+  error: string
+  onSave: (v: string) => void
+  onClose: () => void
+}) {
+  const { t } = i18n
+  const [draft, setDraft] = useState(value)
+  return (
+    <Sheet i18n={i18n} title={field.label} submit={busy ? t('saving') : t('save')} onSubmit={() => onSave(draft)} onClose={onClose} ready={draft !== value} busy={busy} error={error} test="profile-save">
+      <input className="text" type={field.type ?? 'text'} aria-label={field.label} data-test="profile-input" value={draft} placeholder={field.placeholder} onChange={(e) => setDraft(e.target.value)} />
+    </Sheet>
   )
 }

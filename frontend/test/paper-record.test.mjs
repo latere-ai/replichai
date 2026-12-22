@@ -20,7 +20,7 @@
 //
 // It drives Chrome over a Vite dev server with the API mocked. Run it with
 // `bun run test:browser`.
-import { fail, settled, start } from './harness.mjs'
+import { chooseFromMenu, fail, settled, start } from './harness.mjs'
 
 const at = (ms) => new Date(1754_215_200_000 + ms).toISOString()
 const ME = 'p'
@@ -133,7 +133,7 @@ try {
 
   /* ── 4. Correcting what a source got wrong ── */
 
-  await page.click('[data-test="edit-paper"]')
+  await chooseFromMenu(page, '[data-test="paper-menu"]', '[data-test="edit-paper"]')
   await page.waitForSelector('[data-test="edit-paper-save"]', { timeout: 5000 })
 
   // The dialog opens on what is stored, so a person edits rather than retypes.

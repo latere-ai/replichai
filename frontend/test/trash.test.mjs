@@ -14,7 +14,7 @@
 // The permanent delete is here too, for the one assertion a unit test cannot
 // make: its dialog states what does not go, namely that the repositories close
 // rather than being destroyed.
-import { fail, noContent, start } from './harness.mjs'
+import { chooseFromMenu, fail, noContent, start } from './harness.mjs'
 
 const ME = 'me-sub'
 const ago = (ms) => new Date(Date.now() - ms).toISOString()
@@ -79,7 +79,18 @@ try {
   await page.waitForSelector('[data-test="project-rows"] .row')
 
   const rowCount = () => page.evaluate(() => document.querySelectorAll('[data-test="project-rows"] .row').length)
-  const trashButtons = () => page.evaluate(() => document.querySelectorAll('[data-test="trash-project"]').length)
+  // How many rows offer the trash: each row's menu is opened and read.
+  const trashButtons = async () => {
+    let n = 0
+    for (const menu of await page.$$('[data-test="project-menu"]')) {
+      await menu.click()
+      await page.waitForSelector('[role="menu"]', { visible: true })
+      if (await page.$('[data-test="trash-project"]')) n++
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[role="menu"]', { hidden: true })
+    }
+    return n
+  }
 
   if ((await rowCount()) !== 2) fail('the list did not start with both projects')
   // Removing a project you were invited to is not a thing that should be
@@ -87,7 +98,8 @@ try {
   if ((await trashButtons()) !== 1) fail(`${await trashButtons()} rows carry a trash button; only the one you own may`)
 
   // The row action opens the app's own dialog, not a native confirm.
-  await page.click('[data-test="trash-project"]')
+  // The first row is the project this reader owns.
+  await chooseFromMenu(page, '[data-test="project-menu"]', '[data-test="trash-project"]')
   await page.waitForSelector('[role="dialog"][aria-modal="true"] [data-test="trash-confirm"]')
   const dialog = await page.evaluate(() => {
     const m = document.querySelector('[role="dialog"][aria-modal="true"]')
@@ -143,7 +155,7 @@ try {
   if (!inTrash.deleted) fail('the trash row shows no deleted time')
 
   // The permanent delete says what it does not remove.
-  await page.click('[data-test="purge"]')
+  await chooseFromMenu(page, '[data-test="trash-menu"]', '[data-test="purge"]')
   await page.waitForSelector('[role="dialog"][aria-modal="true"] [data-test="purge-confirm"]')
   const purgeText = await page.evaluate(() => document.querySelector('[role="dialog"][aria-modal="true"]').textContent)
   if (!/cannot be brought back/i.test(purgeText)) fail('the permanent-delete dialog does not say it is irreversible')

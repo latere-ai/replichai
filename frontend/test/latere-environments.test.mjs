@@ -44,7 +44,13 @@ const h = await start()
 try {
   const page = await h.page({ routes })
   await page.open('/console')
-  await page.waitForSelector('[data-test="latere-environments"]', { timeout: 15000 })
+  const openRow = async (row, inside) => {
+    await page.click(`[data-test="${row}"]`)
+    await page.waitForSelector(inside)
+  }
+  const saved = () => page.waitForSelector('[role="dialog"]', { hidden: true })
+  await page.waitForSelector('[data-test="policy-environments"]', { timeout: 15000 })
+  await openRow('policy-environments', '[data-test="latere-environments"]')
   await settled(page)
 
   const checks = () =>
@@ -62,22 +68,24 @@ try {
 
   /* ── A save of something else leaves the list alone ── */
 
-  const reserve = await page.$('#start-reserve')
-  await reserve.focus()
-  await reserve.evaluate((el) => el.select())
-  await page.keyboard.press('Backspace')
-  await reserve.type('6')
-  await page.click('[data-test="save-policy"]')
-  await page.waitForFunction(() => (() => { const b = document.querySelector('[data-test="save-policy"]'); return b?.disabled === true && !b.textContent.includes('Saving') })(), { timeout: 5000 }).catch(() => {})
+  await page.keyboard.press('Escape')
+  await saved()
+  await openRow('policy-reserve', '#start-reserve')
+  await page.waitForFunction(() => document.activeElement?.id === 'start-reserve')
+  await page.$eval('#start-reserve', (el) => el.select())
+  await page.keyboard.type('6')
+  await page.keyboard.press('Enter')
+  await saved()
   if (saves.length !== 1) fail(`changing the reserve sent ${saves.length} saves, want 1`)
   else if ('latere_environments' in saves[0]) fail(`a save of the reserve sent the environments: ${JSON.stringify(saves[0].latere_environments)}`)
 
   /* ── Turning one on sends the whole list ── */
 
+  await openRow('policy-environments', '[data-test="latere-environments"]')
   await page.evaluate(() => [...document.querySelectorAll('[data-test="latere-environments"] input[type="checkbox"]')].find((b) => b.labels[0]?.textContent.trim().startsWith('GUI'))?.click())
   if (!(await page.$eval('[data-test="save-policy"]', (b) => !b.disabled))) fail('turning on gui does not enable Save')
   await page.click('[data-test="save-policy"]')
-  await page.waitForFunction(() => (() => { const b = document.querySelector('[data-test="save-policy"]'); return b?.disabled === true && !b.textContent.includes('Saving') })(), { timeout: 5000 }).catch(() => {})
+  await saved()
   const sent = saves[1]?.latere_environments ?? []
   if ([...sent].sort().join() !== 'base,gui,science') fail(`turning on gui sent ${JSON.stringify(sent)}, want base, gui and science`)
   await page.close()

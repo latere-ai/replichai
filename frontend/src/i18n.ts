@@ -21,6 +21,38 @@ export type I18n = ReturnType<typeof useI18n>
 // never mid-phrase, which CSS cannot decide on its own, and a translator moves
 // the seam along with the clause. Only headings carry seams.
 const en = {
+    policyReserve: 'Start reserve',
+    policyFloor: 'Overdraft floor',
+    modelCountOne: '1 model',
+    peopleLoadFailed: 'The accounts could not be loaded.',
+    policyLoadFailed: 'The platform policy could not be loaded.',
+    priceList: 'Price list',
+    modelCount: '{n} models',
+    draftOff: 'Off',
+    topupStart: 'Add credits…',
+    revokeStart: 'Revoke…',
+    giveAccessStart: 'Give access…',
+    giveAccessTitle: 'Give access',
+    giveAccess: 'Give access',
+    notSet: 'Not set',
+    profileLoadFailed: 'Your profile could not be loaded.',
+    technicalDetails: 'Technical details',
+    tokensTotal: '{n} tokens',
+    shareCleared: 'Cleared to publish',
+    shareNotCleared: 'Not cleared to publish',
+    addPaperTitle: 'Add a paper',
+    allocateStart: 'Allocate credits…',
+    creditsFree: '{amount} free now',
+    creditsDirection: 'Move credits',
+    inviteStart: 'Invite…',
+    inviteTitle: 'Invite a collaborator',
+    inviteEmailLabel: 'Email address',
+    paperLinkLabel: 'Paper link',
+    moreOptions: 'More options',
+    moreActions: 'More actions for {name}',
+    spend30d: '{amount} spent in the last 30 days',
+    trashLoadFailed: 'The trash could not be loaded.',
+    registryLoadFailed: 'The registry could not be loaded.',
     // landing and sign-in
     // The landing's hero. The claim is a question because that is the question
     // the product answers, and the lead says what it does: it runs the paper.
@@ -234,10 +266,8 @@ const en = {
     // platform admin
     platform: 'Platform',
     navAdmin: 'Admin',
-    adminIntro:
-      'Everyone who has signed in, their tier, and their wallet balance. Anyone can sign in: an account appears here on its first login, with no credits until you add some. You can grant a tier or add credits by email before someone signs in; they take effect when they do. Revoking bans an account. It stays listed so you can undo that.',
+    adminIntro: 'Who can use ReplicHAI, and what this deployment charges.',
     platformPolicy: 'Platform policy',
-    savePolicy: 'Save policy',
     startReserve: 'Start reserve (USD)',
     overdraftCap: 'Overdraft floor (USD)',
     overdraftHint:
@@ -272,11 +302,10 @@ const en = {
     policyUpdatedBy: 'Last changed by {who}',
     people: 'People',
     noGrants: 'Nobody has signed in yet.',
-    grant: 'Grant',
     revoke: 'Revoke',
     adminRevokeTitle: 'Revoke access?',
     adminRevokeBody: '{email} will no longer be able to sign in or run sessions. You can grant access again later.',
-    grantHint: 'Anyone can sign in and browse. Running a session needs credits. Grant sets someone’s tier; revoke bans them. Admins can also set platform policy.',
+    grantHint: 'Anyone can sign in, and an account appears here on its first login with no credits until you add some. Access given by email before that takes effect when they sign in. Revoking bans an account; it stays listed so you can undo that.',
     topup: 'Add credits',
     topupPrompt: 'Credits to add to {email}’s wallet, in US dollars. They can then allocate credits from the wallet to a project.',
     walletOf: 'What {email} has left in their wallet to allocate to a project.',
@@ -347,7 +376,7 @@ const en = {
     creditsAvailableTitle:
       'What is still free to spend. It is lower than the balance while sessions are running, because each holds the start reserve until it finishes. That is why a project with credits can still refuse a new session.',
     creditsEnough: 'Enough to start a session. {reserve} is held while one runs, and whatever it does not spend is returned.',
-    creditsShort: 'Not enough to start a session. This project needs {reserve} available. Allocate more from your wallet.',
+    creditsShort: 'Starting a session needs {reserve} available in this project.',
     creditsAmount: 'Amount in US dollars',
     creditsAllocate: 'Allocate',
     creditsReclaim: 'Take back',
@@ -368,8 +397,7 @@ const en = {
     themeDark: 'Dark',
     themeLight: 'Light',
     // projects
-    projectsIntro:
-      'A project holds one or more papers and every replication session run on them. Each session is a record you can inspect, with its steps and token usage. It is not a score for ranking papers.',
+    projectsIntro: 'A project holds your papers and a record of every replication run on them. It is not a score for ranking papers.',
     statementEmpty: 'Nothing yet. Credits you buy, or an admin adds, show up here.',
     ledgerTopup: 'Added by an admin',
     ledgerAllocate: 'Allocated to a project',
@@ -384,23 +412,16 @@ const en = {
     // name to recognize.
     colPaper: 'Paper',
     colStatus: 'Status',
-    colVisibility: 'Visibility',
     ownerYou: 'You',
     ownerUnknown: '—',
     noProjects: 'No projects yet. Create one to start an audit.',
     // The evidence band above the project list. This is the product's primary
     // number, and it is never a bare rate: a count, its denominator, and what
     // the remainder is.
-    evidenceEyebrow: 'Published evidence',
     evidenceAcross: 'across {n} projects',
     evidenceAcrossOne: 'across 1 project',
     evidenceOf: 'of {n} sessions committed a repository',
     evidenceOfOne: 'of 1 session committed a repository',
-    evidencePublished: '{n} published',
-    evidenceNothing: '{n} without a repository',
-    creditsEyebrow: 'Your credits',
-    creditsInWallet: 'in your wallet',
-    creditsNote: 'Sessions spend from the project you allocate credits to, not from the wallet.',
     // The list filter: a narrowing the reader picks and can unpick, over rows
     // already on screen.
     filterProjects: 'Filter by paper or owner',
@@ -490,28 +511,25 @@ const en = {
     submitting: 'Submitting…',
     activeSession: 'This paper is already being replicated in this project.',
     submitNoSpend: 'Nothing runs or is charged until you start a session.',
-    newProjectDesc: 'Name the project, add one or more papers, and invite collaborators. Each paper gets its own replication sessions.',
+    newProjectDesc: 'Paste the paper you want audited. A project can hold several, each with its own replication sessions.',
     projectNameLabel: 'Project name',
-    projectNamePlaceholder: 'Optional. Left blank, the project is named after the first paper.',
-    papersLabel: 'Papers',
+    projectNamePlaceholder: 'Named after the first paper if left blank',
     // Optional: a create records papers and starts nothing, so the container is
     // useful before it has any. Said on the label, because a reader deciding
     // what to type is looking at the label, not at an error.
-    papersOptional: 'Optional. You can add papers from inside the project.',
-    paperPlaceholder: 'arXiv link · DOI · ACM DL',
+    paperPlaceholder: 'arXiv link, DOI, or ACM Digital Library link',
     addPaper: 'Add another paper',
     removePaper: 'Remove',
-    resolve: 'Look up',
     resolvingPaper: 'Looking up…',
     collaboratorsLabel: 'Collaborators',
-    collaboratorsPlaceholder: 'Emails, comma-separated (optional)',
+    collaboratorsPlaceholder: 'Email addresses, separated by commas',
     collaboratorsHint: 'Invited to the project as collaborators.',
     createProjectBtn: 'Create project',
     creatingProject: 'Creating…',
     resolveFailed: 'We could not reach the site this paper is on. It may be down or busy. Try again in a moment.',
     unresolvablePaper: 'We don’t recognize this link. Paste a DOI, an arXiv link, or the paper’s page on a publisher site.',
     // One mistake with two fixes, so it names both.
-    nameOrPaper: 'Name the project, or add a paper to name it after.',
+    nameOrPaper: 'Add a paper link, or name the project.',
     // The short forms sit directly under the paper they belong to, so they only
     // have to say what about it; the row already says which one.
     errUnresolvable: 'We don’t recognize this link.',
@@ -521,8 +539,8 @@ const en = {
     // the only act that spends.
     papers: 'Papers',
     projectNoPapers: 'No papers yet. Add one to say what this project is about.',
-    addPaperHint: 'Paste a link. Adding a paper only records it. Nothing runs until you start a session.',
-    addPaperBtn: 'Add',
+    addPaperHint: 'Adding a paper only records it. Nothing runs until you start a session.',
+    addPaperBtn: 'Add paper',
     addingPaper: 'Adding…',
     addPaperFailed: 'Couldn’t add that paper. Try again in a moment.',
     errPaperExists: 'This project already has that paper.',
@@ -578,7 +596,7 @@ const en = {
     describePlaceholder: 'What is this project about? One paragraph is enough.',
     describeFailed: 'Couldn’t save that. Try again in a moment.',
     draftIt: 'Write a draft',
-    draftModelHint: 'Which model writes project descriptions when somebody asks for a draft. The model id must also appear in the price list below, or drafting is refused because it cannot be priced.',
+    draftModelHint: 'Writes a project description when somebody asks for a draft. The model must also be in the price list, or drafting is refused because it cannot be priced.',
     draftUsesAgentKey: 'Uses the Anthropic key this deployment already uses for sessions. Nothing else to set.',
     // The environments a Latere session may name. Each is described by what it
     // holds, since an admin turns one on for the work it serves.
@@ -696,7 +714,6 @@ const en = {
     ofComponents: 'of {n} components',
     ofComponentsOne: 'of 1 component',
     openVerdict: 'Open the verdict',
-    statSpend30d: 'Spend · last 30 days',
     runningForTitle: 'How long this session has been running. It is charged for the whole time.',
     // The findings. The rate never appears without the decomposition it
     // summarizes: the per-component table is the result and the rate is a
@@ -775,7 +792,6 @@ const en = {
     profileScholar: 'Google Scholar',
     profileScholarPlaceholder: 'https://scholar.google.com/citations?user=…',
     saving: 'Saving…',
-    profileSaved: 'Saved.',
     profileSaveError: 'Couldn’t save your profile. Try again in a moment.',
     errInvalidContact: 'That is not a valid email address.',
     errInvalidOrcid: 'An ORCID iD looks like 0000-0002-1825-0097.',
@@ -828,7 +844,7 @@ const en = {
     profileHandlePlaceholder: 'ada-lovelace',
     profilePublicLabel: 'Give me a public profile page',
     profilePublicHint:
-      'Publishes the fields above at /u/{your handle}, together with the public reproductions you have signed. Every one of these fields already appears on each sign-off; the page adds the list. A public profile is required before you can publish a project. You can turn it off at any time: published attestations keep what they recorded and stop linking to your page.',
+      'Adds a page at /u/your-handle with the fields above and the public reproductions you have signed, all of which already appear on each sign-off. You need it to publish a project. Turn it off at any time: published sign-offs keep what they recorded and stop linking to your page.',
     publishPublicProfile: 'Publish my researcher profile at /u/{handle}',
     publishProfileRequired:
       'Publishing puts your name on this result, so the name must link to a public page. Choose a handle above and turn on the public profile.',
@@ -859,7 +875,6 @@ const en = {
     transcriptNotReady: 'The transcript will appear once this session has published.',
     transcriptStale: 'Showing the last update. Trying again.',
     transcriptError: 'Couldn’t load the transcript. Try again in a moment.',
-    events: 'Events',
     eventsCounted: '{n} events',
     eventsCountedOne: '1 event',
     showEvents: 'Show events',
@@ -878,7 +893,7 @@ const en = {
     scrubByTokens: 'Bars and event figures are new tokens: input + output, cache reads excluded. Open an event for its full breakdown.',
     scrubByEvents: 'Bar height is the number of events recorded. No tokens were charged in this run.',
     // The sentence is the card's body; the label is what fits a filter row.
-    thinking: 'thinking (content not provided by the backend)',
+    thinking: 'Thinking. Its text was not recorded.',
     messageLabel: 'message',
     thinkingLabel: 'thinking',
     toolCall: 'tool call',

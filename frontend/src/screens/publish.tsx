@@ -21,6 +21,7 @@ import { type I18n } from '../i18n'
 import { dateOnly } from '../locale'
 import { deleteSessionErrLabel, publishBlockers, publishBlockerText, publishErrText } from '../errors'
 import { Ico } from '../icons'
+import { Sheet } from '../ui'
 import { GlassCheckbox, GlassModal } from 'latere-ui/react'
 import { ProfileFields, SignerRows, type TextField } from './shared'
 
@@ -392,7 +393,7 @@ export function PublishedCard({
         orcid={project.signed_off_orcid}
         scholar={project.signed_off_scholar}
       />
-      <button className="btn ghost" onClick={() => setWithdrawing(true)}>
+      <button className="btn ghost sm" data-test="withdraw" onClick={() => setWithdrawing(true)}>
         <Ico name="lock" size={13} /> {t('withdrawStart')}
       </button>
       {withdrawing && (
@@ -445,27 +446,19 @@ function WithdrawDialog({
   }
 
   return (
-    <GlassModal
-      open
+    <Sheet
+      i18n={i18n}
       title={t('withdrawTitle')}
-      onClose={close}
-      footer={
-        <>
-          <button className="btn ghost" onClick={onClose} disabled={busy}>
-            {t('cancel')}
-          </button>
-          {/* Withdrawing is the destructive direction, so the confirm carries
-              the warning tone rather than the brand's "go ahead". */}
-          <button className="btn ghost danger" onClick={withdraw} disabled={busy}>
-            <Ico name="lock" size={13} /> {busy ? t('withdrawBusy') : t('withdrawConfirm')}
-          </button>
-        </>
-      }
+      submit={busy ? t('withdrawBusy') : t('withdrawConfirm')}
+      onSubmit={withdraw}
+      onClose={onClose}
+      busy={busy}
+      error={err}
+      danger
+      test="withdraw-confirm"
     >
-      <p className="muted small" style={{ lineHeight: 1.65, margin: 0 }}>
-        {t('withdrawBody')}
-      </p>
-      <p className="muted small" style={{ lineHeight: 1.65, margin: 0 }}>
+      <p>{t('withdrawBody')}</p>
+      <p>
         <Ico name="alert" size={12} style={{ color: 'var(--warn)' }} /> {t('withdrawNotARecall')}
       </p>
       <label className="field">
@@ -481,11 +474,6 @@ function WithdrawDialog({
           maxLength={2000}
         />
       </label>
-      {err && (
-        <p className="err small" style={{ margin: 0 }}>
-          <Ico name="alert" size={13} /> {err}
-        </p>
-      )}
-    </GlassModal>
+    </Sheet>
   )
 }

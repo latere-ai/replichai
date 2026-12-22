@@ -26,6 +26,7 @@ const h = await start()
 try {
   const page = await h.page({ routes })
   await page.open('/console')
+  await page.click('[data-test="policy-draft"]')
   await page.waitForSelector('[role="combobox"]')
   await settled(page)
 
@@ -69,6 +70,7 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForSelector('[role="listbox"]', { hidden: true })
   const escaped = await read()
+  check(await page.$('[role="dialog"]'), 'Escape on an open list closed the sheet around it too')
   check(escaped.focused, 'after Escape the keyboard is not on the select')
 
   // The arrows and Enter pick: the next option goes onto the button.

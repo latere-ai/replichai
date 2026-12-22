@@ -430,3 +430,10 @@ export async function start() {
     },
   }
 }
+
+// chooseFromMenu opens a row's menu and presses one of its entries.
+export async function chooseFromMenu(page, menu, item) {
+  await page.click(menu)
+  await page.waitForSelector(item, { visible: true })
+  await page.click(item)
+}

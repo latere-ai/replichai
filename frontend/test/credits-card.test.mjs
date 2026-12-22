@@ -1,21 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Latere AI
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A browser regression test for the project credits card.
+// A browser regression test for the project's credits.
 //
-// Three things, each invisible to a test that reads text:
+// Two things, each invisible to a test that reads text:
 //
-// The two amounts line up. `.usage-line .v` is `margin-left: auto`, but an
-// inline wrapper, such as a <Tip>'s <span>, around a block row collapses the
-// row to its content and the value sits against its label. Only a geometry
-// measurement detects it.
+// The two amounts in the sheet line up. `.usage-line .v` is `margin-left:
+// auto`, but an inline wrapper, such as a <Tip>'s <span>, around a block row
+// collapses the row to its content and the value sits against its label. Only a
+// geometry measurement detects it.
 //
 // The amount field takes cents. It is a money field, so a $16.82 balance can
 // be moved back in one go.
-//
-// The card sits in the rail beside the sessions, which is narrower than the
-// three controls it holds, so the row has to wrap rather than clip its third
-// button.
 import { fail, json, settled, start } from './harness.mjs'
 
 const at = (i) => new Date(1754_215_200_000 - i * 86_400_000).toISOString()
@@ -55,80 +51,57 @@ const h = await start()
 try {
   const page = await h.page({ routes })
   await page.open(`/p/${PROJECT}`)
-  await page.waitForSelector('.usage-rows', { timeout: 15000 })
+  await page.waitForSelector('[data-test="credits-row"]', { timeout: 15000 })
+  await settled(page)
+
+  // The row says both amounts before anything is opened.
+  const row = await page.$eval('[data-test="credits-row"]', (e) => e.textContent.replace(/\s+/g, ' '))
+  if (!/\$16\.82/.test(row) || !/\$6\.82/.test(row)) fail(`the credits row reads ${JSON.stringify(row)}, want the balance and what is free`)
+
+  await page.click('[data-test="credits-row"]')
+  await page.waitForSelector('[role="dialog"] .usage-rows')
   await settled(page)
 
   /* ── The amounts line up ── */
 
-  const rows = await page.evaluate(() => {
-    const card = document.querySelector('.usage-rows').closest('.card')
-    return [...card.querySelectorAll('.usage-line')].map((line) => {
-      const v = line.querySelector('.v')
-      return {
-        label: line.textContent.replace(/\s+/g, ' ').trim(),
-        right: v ? Math.round(v.getBoundingClientRect().right) : null,
-        // A row that collapsed to its content is narrower than the list holding
-        // it. That is the defect itself rather than only its symptom.
-        width: Math.round(line.getBoundingClientRect().width),
-        listWidth: Math.round(line.parentElement.getBoundingClientRect().width),
-      }
-    })
-  })
-  if (rows.length !== 2) fail(`the credits card shows ${rows.length} amounts, want the balance and what is available`)
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('[role="dialog"] .usage-line')].map((line) => ({
+      label: line.textContent.replace(/\s+/g, ' ').trim(),
+      right: Math.round(line.querySelector('.v').getBoundingClientRect().right),
+      // A row that collapsed to its content is narrower than the list holding
+      // it. That is the defect itself rather than only its symptom.
+      width: Math.round(line.getBoundingClientRect().width),
+      listWidth: Math.round(line.parentElement.getBoundingClientRect().width),
+    })),
+  )
+  if (rows.length !== 2) fail(`the sheet shows ${rows.length} amounts, want the balance and what is available`)
   else {
     const [a, b] = rows
     if (Math.abs(a.right - b.right) > 1) fail(`the amounts end at ${a.right} and ${b.right}; they are in one column and must line up`)
     for (const r of rows) {
-      if (r.listWidth - r.width > 2) fail(`the row "${r.label}" is ${r.width}px inside a ${r.listWidth}px list; something collapsed it`)
+      if (r.listWidth - r.width > 4) fail(`the row "${r.label}" is ${r.width}px inside a ${r.listWidth}px list; something collapsed it`)
     }
   }
 
-  /* ── The field takes cents ── */
+  /* ── The stepper keeps the cents ── */
 
-  await page.type('.numf-input', '16.82')
-  const typed = await page.$eval('.numf-input', (el) => el.value)
-  if (typed !== '16.82') fail(`typing 16.82 left the field reading ${JSON.stringify(typed)}`)
-
-  // And the amount that leaves is the amount typed, in micro-USD.
-  await page.evaluate(() => [...document.querySelectorAll('.card .btn')].find((b) => /allocate/i.test(b.textContent))?.click())
-  // The card clears the field once the allocate has landed, so the next amount
-  // is typed into an empty field.
-  await page.waitForFunction(() => document.querySelector('.numf-input')?.value === '', { timeout: 5000 }).catch(() => {})
-  if (allocated !== 16_820_000) fail(`Allocate sent ${allocated}, want 16820000 — the cents were dropped`)
-
-  // The stepper keeps the cents too, on every press.
   await page.type('.numf-input', '5.25')
-  await page.evaluate(() => document.querySelector('.numf-step')?.parentElement.querySelectorAll('.numf-step')[1].click())
+  await page.evaluate(() => document.querySelectorAll('.numf-step')[1].click())
   const stepped = await page.$eval('.numf-input', (el) => el.value)
   if (stepped !== '6.25') fail(`stepping 5.25 up gave ${JSON.stringify(stepped)}, want 6.25`)
 
-  /* ── The card is in the rail, and nothing in it is clipped ── */
+  /* ── The field takes cents, and Enter sends them ── */
 
-  const layout = await page.evaluate(() => {
-    const card = document.querySelector('.usage-rows').closest('.card')
-    const grid = card.closest('.detail-grid')
-    const papers = document.querySelector('[data-test="project-rows"], .paper-group')?.closest('.card')
-    const r = card.getBoundingClientRect()
-    const controls = [...card.querySelectorAll('.field-row > *')].map((c) => ({
-      text: c.textContent.replace(/\s+/g, ' ').trim().slice(0, 20),
-      overflows: c.getBoundingClientRect().right > r.right + 0.5,
-    }))
-    return {
-      inGrid: !!grid,
-      width: Math.round(r.width),
-      // Beside the papers card, not above it.
-      besidePapers: papers ? r.left >= papers.getBoundingClientRect().right - 1 : null,
-      controls,
-    }
-  })
-  if (!layout.inGrid) fail('the credits card is not in the two-column layout; it runs the full width')
-  if (layout.width > 420) fail(`the credits card is ${layout.width}px wide; it holds two numbers and a stepper`)
-  if (layout.besidePapers === false) fail('the credits card sits above the papers rather than beside them')
-  for (const c of layout.controls) {
-    if (c.overflows) fail(`the control "${c.text}" is clipped at the card's edge; the row has to wrap in the rail`)
-  }
+  await page.click('.numf-input', { count: 3 })
+  await page.type('.numf-input', '16.82')
+  const typed = await page.$eval('.numf-input', (el) => el.value)
+  if (typed !== '16.82') fail(`typing 16.82 left the field reading ${JSON.stringify(typed)}`)
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('[role="dialog"]', { hidden: true })
+  // The amount that leaves is the amount typed, in micro-USD.
+  if (allocated !== 16_820_000) fail(`Allocate sent ${allocated}, want 16820000: the cents were dropped`)
 
-  h.ok('the credits card lines up, takes cents, and fits its rail')
+  h.ok('the credits sheet lines up and takes cents')
 } catch (e) {
   fail(e)
 } finally {

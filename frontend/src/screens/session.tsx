@@ -6,6 +6,10 @@
 // record of the run, and the artifacts pane, a file browser over the repository
 // the session published. The transcript pane is screens/transcript.tsx.
 
+import { formatUSD } from '../money'
+import { runLabel } from '../repo'
+import { phaseIcon, phaseLabel, phaseLive, phaseTone } from '../phase'
+import { shortRef } from './papers'
 import { useEffect, useRef, useState } from 'react'
 import { fileKind, highlightIn, isExternalHref, langOf, renderMarkdown, resolveRelative } from '../artifact'
 import {
@@ -23,7 +27,7 @@ import {
   unresolved,
   verdictTone,
 } from '../findings'
-import { artifactUrl, getArtifact, getFindings, getJob, getReproduction, type Job, listArtifacts, type Reproduction } from '../api'
+import { artifactUrl, getArtifact, getFindings, getJob, getReproduction, type Job, listArtifacts, type Reproduction, listPapers } from '../api'
 import { countOf, type I18n } from '../i18n'
 import { dateOnly } from '../locale'
 import { Ico, type IconName } from '../icons'
@@ -148,13 +152,6 @@ function SessionVerdict({ i18n, jobId }: { i18n: I18n; jobId: string }) {
             </span>
           </div>
         )}
-        {repro.method_digest && (
-          <div className="usage-line">
-            <Ico name="key" size={13} style={{ color: 'var(--fg-3)' }} />
-            {t('methodDigest')}
-            <span className="v mono small">{repro.method_digest.replace('sha256:', '').slice(0, 12)}</span>
-          </div>
-        )}
         <div className="usage-line">
           <Ico name="github" size={13} style={{ color: 'var(--fg-3)' }} />
           {t('repository')}
@@ -184,6 +181,22 @@ function SessionVerdict({ i18n, jobId }: { i18n: I18n; jobId: string }) {
         )
       )}
       {manifest}
+      {repro.method_digest && (
+        <details className="more">
+          <summary>
+            <Ico name="chevronRight" size={13} /> {t('technicalDetails')}
+          </summary>
+          <div className="more-body">
+            <div className="usage-rows">
+              <div className="usage-line">
+                <Ico name="key" size={13} style={{ color: 'var(--fg-3)' }} />
+                {t('methodDigest')}
+                <span className="v mono small">{repro.method_digest.replace('sha256:', '').slice(0, 12)}</span>
+              </div>
+            </div>
+          </div>
+        </details>
+      )}
     </div>
   )
 }
@@ -420,7 +433,7 @@ function SessionArtifacts({ i18n, jobId }: { i18n: I18n; jobId: string }) {
     )
 
   const browser = (
-    <div className="detail-grid" style={{ gridTemplateColumns: '260px 1fr' }}>
+    <div className="detail-grid detail-files">
       <div className="card" style={{ maxHeight: '78vh', overflowY: 'auto' }}>
         <CardHead label={t('artifacts')} icon="package" tone="var(--warn)" />
         <div className="rows">
@@ -666,8 +679,30 @@ function SessionFailure({ i18n, cause }: { i18n: I18n; cause: string }) {
 // transcript of the run, the verdict it was graded to, and the repository it
 // published. All three are addressed under the session, because no level above
 // it has one verdict or one repository.
+// SessionFacts is the one line under the title: how the run stands, what it ran
+// on, what it cost, and the paper it was given.
+function SessionFacts({ i18n, job }: { i18n: I18n; job: Job }) {
+  const { t } = i18n
+  const stopped = stoppedByHand(job.phase, job.stop_reason)
+  return (
+    <div className="session-facts">
+      <Pill tone={stopped ? 'neutral' : phaseTone(job.phase)} icon={stopped ? 'stop' : phaseIcon(job.phase)} dot={phaseLive(job.phase) && !stopped} pulse={phaseLive(job.phase)}>
+        {stopped ? t('stopped') : phaseLabel(t, job.phase)}
+      </Pill>
+      {job.status?.Model && <span>{runLabel(job)}</span>}
+      {!!job.cost && <span className="tabular">{formatUSD(i18n.lang, job.cost)}</span>}
+      {/^https?:/.test(job.ref) && (
+        <a className="paper-ref" href={job.ref} target="_blank" rel="noreferrer noopener">
+          {shortRef(job.ref)}
+        </a>
+      )}
+    </div>
+  )
+}
+
 export function SessionScreen({
   i18n,
+  projectId,
   jobId,
   tab,
   onTab,
@@ -677,11 +712,14 @@ export function SessionScreen({
   onSettled,
 }: {
   i18n: I18n
+  // The project the session is under, where its paper's title is recorded.
+  projectId: string
   jobId: string
   tab: SessionTab
   onTab: (tab: SessionTab) => void
-  // The paper this session is about, reported once the job is read. A session
-  // opened by its own link has nothing else to name it with.
+  // What the session is about, the paper's title once it is known, reported for
+  // the breadcrumb. A session opened by its own link has nothing else to name
+  // it with.
   onLoaded: (ref: string) => void
   onBack: () => void
   // Whether there is an account behind this reader, which decides whether the
@@ -737,23 +775,38 @@ export function SessionScreen({
       settledCb.current?.()
     }
   }, [job])
+  // A session carries the paper's address, not its title, so the title is read
+  // from the project. Without it the address stands in.
+  const [paperTitle, setPaperTitle] = useState('')
   useEffect(() => {
-    if (job?.ref) onLoaded(job.ref)
-  }, [job?.ref, onLoaded])
+    if (!job?.paper_key) return
+    let live = true
+    listPapers(projectId)
+      .then((ps) => live && setPaperTitle(ps?.find((p) => p.key === job.paper_key)?.title ?? ''))
+      .catch((e) => console.warn('the paper title could not be read', e))
+    return () => {
+      live = false
+    }
+  }, [projectId, job?.paper_key])
+  const name = job?.ref ? paperTitle || shortRef(job.ref) : ''
+  useEffect(() => {
+    if (name) onLoaded(name)
+  }, [name, onLoaded])
 
   if (notReadable) return <NotReadable i18n={i18n} me={{ authenticated: signedIn }} />
 
   return (
     <div className="tx">
       <div className="detail-head session-head">
-        <div className="detail-title-row" style={{ alignItems: 'center', gap: 10 }}>
+        <div className="session-title">
           <Tip text={t('back')}>
             <button className="icon-btn" onClick={onBack} aria-label={t('back')}>
               <Ico name="chevronLeft" size={14} w={2} />
             </button>
           </Tip>
-          <span className="row-title session-ref">{job?.ref ?? '…'}</span>
+          <h1 className="row-title session-ref">{name || '…'}</h1>
         </div>
+        {job && <SessionFacts i18n={i18n} job={job} />}
         <div className="detail-tabs">
           <Tab on={tab === 'transcript'} onClick={() => onTab('transcript')} icon="layers" label={t('transcript')} />
           <Tab on={tab === 'verdict'} onClick={() => onTab('verdict')} icon="gauge" label={t('verdict')} />

@@ -150,6 +150,7 @@ const ICONS = {
   pause: p('M9 5.5v13M15 5.5v13'),
   play: p('M8 5.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L9.2 5.1a.8.8 0 0 0-1.2.7Z'),
   arrowRight: p('M5 12h14M13 6l6 6-6 6'),
+  more: p('M5 12h.01M12 12h.01M19 12h.01'),
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof ICONS

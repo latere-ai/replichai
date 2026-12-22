@@ -5,7 +5,7 @@
 // that are runs of it, the citation and abstract under its title, and the
 // dialogs that correct a paper's record or refile it under another project.
 
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import {
   addPaper,
   editPaper,
@@ -27,9 +27,9 @@ import { addPaperErrLabel, movePaperErrLabel, removePaperErrLabel, startErrLabel
 import { formatUSD } from '../money'
 import { Ico } from '../icons'
 import { type Choice, RuntimePick, runtimesFrom } from '../runtime-pick'
-import { citationBits, type Grouped } from '../papers'
-import { GlassModal, GlassSelect } from 'latere-ui/react'
-import { Tip } from '../ui'
+import { citationBits, type Grouped, type PaperGroup } from '../papers'
+import { GlassSelect } from 'latere-ui/react'
+import { RowMenu, Sheet, Tip } from '../ui'
 import { pathOf } from '../routes'
 import { isMine } from '../account'
 import { CardHead, Empty } from './shared'
@@ -52,6 +52,8 @@ export function PapersCard({
   onOpenSession,
   onChanged,
   onRefresh,
+  findings,
+  onAllocate,
 }: {
   i18n: I18n
   me: Me
@@ -69,9 +71,12 @@ export function PapersCard({
   onChanged: () => void
   // Papers and sessions moved; re-read them without touching the wallet.
   onRefresh: () => void | Promise<void>
+  // What a paper's newest graded run found, drawn above the paper's sessions.
+  findings?: (group: PaperGroup) => ReactNode
+  // Opens the sheet that moves credits into the project, where this reader may.
+  onAllocate?: () => void
 }) {
   const { t } = i18n
-  const [url, setUrl] = useState('')
   const [adding, setAdding] = useState(false)
   const [busyKey, setBusyKey] = useState('')
   const [err, setErr] = useState('')
@@ -117,25 +122,6 @@ export function PapersCard({
     }
   }, [mayAdd])
 
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!url.trim() || adding) return
-    setAdding(true)
-    setErr('')
-    try {
-      await addPaper(project.id, url.trim())
-      setUrl('')
-      refresh()
-      // The title resolves after the answer, so a second read a moment later
-      // picks up the paper's name.
-      setTimeout(refresh, 1500)
-    } catch (e) {
-      setErr(addPaperErrLabel(t, e))
-    } finally {
-      setAdding(false)
-    }
-  }
-
   const start = async (key: string) => {
     if (busyKey) return
     setBusyKey(key)
@@ -169,40 +155,63 @@ export function PapersCard({
   const chosen = runtimes.find((r) => r.name === choice.runtime) ?? runtimes.find((r) => r.default)
   const short = chosen?.payer !== 'person' && !!credits && credits.available < credits.start_reserve
   const shortWhy = credits ? t('startNeedsCredits', { reserve: formatUSD(i18n.lang, credits.start_reserve) }) : ''
+  // The one filled button on the page is the next thing to do: start the first
+  // paper nobody has run. A project whose papers have all run is for reading.
+  const nextKey = grouped.papers.find((g) => g.sessions.length === 0)?.paper.key
+  const canPick = runtimes.length > 0 && runtimes[0].efforts.length > 0
 
   return (
     <div className="card">
       <CardHead label={t('papers')} icon="fileText" tone="var(--accent)">
-        {/* The fill-in looks up missing bibliography details. Offered only
-            when some paper is missing them. */}
-        {mayWork && grouped.papers.some((g) => needsDetails(g.paper)) && (
-          <button
-            className="btn ghost sm"
-            style={{ marginLeft: 'auto' }}
-            data-test="fill-in-papers"
-            disabled={filling}
-            onClick={async () => {
-              setFilling(true)
-              setErr('')
-              try {
-                const got = await refreshPapers(project.id)
-                setFilled(got.filled)
-                refresh()
-              } catch {
-                setErr(t('fillInFailed'))
-              } finally {
-                setFilling(false)
-              }
-            }}
-          >
-            <Ico name="repeat" size={12} /> {filling ? t('fillingIn') : t('fillIn')}
-          </button>
-        )}
-        {filled !== null && !filling && (
-          <span className="muted small" data-test="fill-in-result">
-            {filled > 0 ? countOf(t, 'fillInDone', filled) : t('fillInNothing')}
-          </span>
-        )}
+        <span className="head-actions">
+          {filled !== null && !filling && (
+            <span className="muted small" data-test="fill-in-result">
+              {filled > 0 ? countOf(t, 'fillInDone', filled) : t('fillInNothing')}
+            </span>
+          )}
+          {/* The fill-in looks up missing bibliography details. Offered only
+              when some paper is missing them. */}
+          {mayWork && grouped.papers.some((g) => needsDetails(g.paper)) && (
+            <button
+              className="btn ghost sm"
+              data-test="fill-in-papers"
+              disabled={filling}
+              onClick={async () => {
+                setFilling(true)
+                setErr('')
+                try {
+                  const got = await refreshPapers(project.id)
+                  setFilled(got.filled)
+                  refresh()
+                } catch {
+                  setErr(t('fillInFailed'))
+                } finally {
+                  setFilling(false)
+                }
+              }}
+            >
+              <Ico name="repeat" size={12} /> {filling ? t('fillingIn') : t('fillIn')}
+            </button>
+          )}
+          {/* The model the next Start runs on. One control for the card, not
+              one per row: the choice is not made per paper. */}
+          {mayAdd && canPick && (
+            <span className="tier-pick">
+              <span className="muted small">{t('modelTier')}</span>
+              <RuntimePick i18n={i18n} runtimes={runtimes} value={choice} onChange={setChoice} />
+              <Tip text={t('modelTierHint')}>
+                <span className="muted small tier-hint" aria-label={t('modelTierHint')}>
+                  <Ico name="info" size={13} />
+                </span>
+              </Tip>
+            </span>
+          )}
+          {mayAdd && (
+            <button type="button" className={'btn sm' + (grouped.papers.length === 0 ? '' : ' ghost')} data-test="add-paper" onClick={() => setAdding(true)}>
+              <Ico name="plus" size={12} w={2.2} /> {t('addPaperBtn')}
+            </button>
+          )}
+        </span>
       </CardHead>
       {mayWork && published && (
         <div className="card-pad">
@@ -211,42 +220,23 @@ export function PapersCard({
           </span>
         </div>
       )}
-      {mayAdd && (
-      <div className="card-pad stack">
-        <form onSubmit={add} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input
-            className="text"
-            style={{ flex: 1, minWidth: 0 }}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder={t('paperPlaceholder')}
-            spellCheck={false}
-          />
-          <button className="btn" disabled={adding || !url.trim()}>
-            <Ico name="plus" size={13} w={2.2} /> {adding ? t('addingPaper') : t('addPaperBtn')}
-          </button>
-        </form>
-        <span className="attestation">{t('addPaperHint')}</span>
-        {/* The model the next Start runs on. One control for the card, not one
-            per row: the choice is not made per paper, and three papers would
-            otherwise mean three identical pickers. */}
-        {runtimes.length > 0 && runtimes[0].efforts.length > 0 && (
-          <div className="tier-pick" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{t('modelTier')}</span>
-            <RuntimePick i18n={i18n} runtimes={runtimes} value={choice} onChange={setChoice} />
-            <Tip text={t('modelTierHint')}>
-              <span className="muted small" aria-label={t('modelTierHint')}>
-                <Ico name="info" size={13} />
-              </span>
-            </Tip>
-          </div>
-        )}
-        {err && (
-          <span className="err small">
+      {mayAdd && short && credits && grouped.papers.length > 0 && (
+        <div className="needs" data-test="needs-credits">
+          <Ico name="wallet" size={14} />
+          <span>{t('creditsShort', { reserve: formatUSD(i18n.lang, credits.start_reserve) })}</span>
+          {onAllocate && (
+            <button type="button" className="btn sm" onClick={onAllocate}>
+              {t('allocateStart')}
+            </button>
+          )}
+        </div>
+      )}
+      {err && (
+        <div className="card-pad">
+          <span className="err small" role="alert">
             <Ico name="alert" size={13} /> {err}
           </span>
-        )}
-      </div>
+        </div>
       )}
       {loading ? null : grouped.papers.length === 0 && grouped.other.length === 0 ? (
         <Empty icon="fileText" text={t('projectNoPapers')} />
@@ -259,71 +249,53 @@ export function PapersCard({
                   <h3 className="paper-title">{g.paper.title || t('paperUntitled')}</h3>
                   <Citation i18n={i18n} paper={g.paper} />
                   <Abstract i18n={i18n} text={g.paper.record?.abstract} />
+                  <div className="paper-facts">
+                    <a className="paper-ref" href={g.paper.ref} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
+                      {shortRef(g.paper.ref)}
+                    </a>
+                    {/* The count is the length of what this row lists. The
+                        server sends one too, but it is the input to the
+                        never-remove-a-run rule, not a second answer to the
+                        same question. */}
+                    <span className="paper-state">{g.sessions.length > 0 ? countOf(t, 'sessionCount', g.sessions.length) : t('paperNeverRun')}</span>
+                  </div>
                 </div>
                 <div className="paper-actions">
-                  <a className="muted small mono paper-ref" href={g.paper.ref} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
-                    {shortRef(g.paper.ref)}
-                  </a>
-                {/* The count is the length of what this row lists. The server
-                    sends one too, but it is the input to the never-remove-a-run
-                    rule, not a second answer to the same question. */}
-                  <span className="muted small paper-state">
-                    {g.sessions.length > 0 ? countOf(t, 'sessionCount', g.sessions.length) : t('paperNeverRun')}
-                  </span>
-                {/* Moving is offered whether or not the paper has been run. A
-                    paper filed under the wrong project is usually noticed after
-                    a replication, which is when removing it stops being
-                    allowed. */}
-                {mayWork && (
-                  <Tip text={t('editPaper')}>
-                    <button
-                      className="icon-btn"
-                      aria-label={t('editPaper')}
-                      data-test="edit-paper"
-                      onClick={() => setEditing(g.paper)}
-                    >
-                      <Ico name="pencil" size={13} w={1.9} />
-                    </button>
-                  </Tip>
-                )}
-                {mayWork && (
-                  <Tip text={t('movePaper')}>
-                    <button
-                      className="icon-btn"
-                      aria-label={t('movePaper')}
-                      data-test="move-paper"
-                      onClick={() => setMoving(g.paper)}
-                    >
-                      <Ico name="folder" size={13} w={1.9} />
-                    </button>
-                  </Tip>
-                )}
-                {mayWork && g.sessions.length === 0 && (
-                  <Tip text={t('removePaper')}>
-                    <button
-                      className="icon-btn danger"
-                      aria-label={t('removePaper')}
-                      data-test="remove-paper"
-                      onClick={() => remove(g.paper.key)}
-                    >
-                      <Ico name="x" size={13} w={1.9} />
-                    </button>
-                  </Tip>
-                )}
-                {mayAdd &&
-                  (short ? (
-                    <Tip text={shortWhy}>
-                      <button className="btn sm" disabled>
-                        <Ico name="sparkles" size={12} /> {t('startSession')}
+                  {mayAdd &&
+                    (short ? (
+                      <Tip text={shortWhy}>
+                        <button className="btn ghost sm" disabled>
+                          <Ico name="sparkles" size={12} /> {t('startSession')}
+                        </button>
+                      </Tip>
+                    ) : (
+                      <button
+                        className={'btn sm' + (g.paper.key === nextKey ? '' : ' ghost')}
+                        disabled={!!busyKey || !!me.frozen}
+                        data-tip={me.frozen ? t('frozenControl') : undefined}
+                        onClick={() => start(g.paper.key)}
+                      >
+                        <Ico name="sparkles" size={12} /> {busyKey === g.paper.key ? t('startingSession') : t('startSession')}
                       </button>
-                    </Tip>
-                  ) : (
-                    <button className="btn sm" disabled={!!busyKey || !!me.frozen} data-tip={me.frozen ? t('frozenControl') : undefined} onClick={() => start(g.paper.key)}>
-                      <Ico name="sparkles" size={12} /> {busyKey === g.paper.key ? t('startingSession') : t('startSession')}
-                    </button>
-                  ))}
+                    ))}
+                  {/* Moving is offered whether or not the paper has been run. A
+                      paper filed under the wrong project is usually noticed
+                      after a replication, which is when removing it stops
+                      being allowed. */}
+                  {mayWork && (
+                    <RowMenu
+                      label={t('moreActions', { name: g.paper.title || shortRef(g.paper.ref) })}
+                      test="paper-menu"
+                      items={[
+                        { label: t('editPaper'), icon: 'pencil', test: 'edit-paper', onSelect: () => setEditing(g.paper) },
+                        { label: t('movePaper'), icon: 'folder', test: 'move-paper', onSelect: () => setMoving(g.paper) },
+                        g.sessions.length === 0 && { label: t('removePaper'), icon: 'x', danger: true, test: 'remove-paper', onSelect: () => void remove(g.paper.key) },
+                      ]}
+                    />
+                  )}
                 </div>
               </div>
+              {findings?.(g)}
               {g.sessions.map((s) => (
                 <SessionRow
                   key={s.id}
@@ -367,6 +339,21 @@ export function PapersCard({
         </div>
       )}
 
+      {adding && (
+        <AddPaperSheet
+          i18n={i18n}
+          projectID={project.id}
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            setAdding(false)
+            refresh()
+            // The title resolves after the answer, so a second read a moment
+            // later picks up the paper's name.
+            setTimeout(refresh, 1500)
+          }}
+        />
+      )}
+
       {dropping && (
         <DeleteSessionDialog
           i18n={i18n}
@@ -405,6 +392,35 @@ export function PapersCard({
         />
       )}
     </div>
+  )
+}
+
+// AddPaperSheet records one paper under the project. A refusal stays in the
+// sheet with the link still in it.
+function AddPaperSheet({ i18n, projectID, onClose, onAdded }: { i18n: I18n; projectID: string; onClose: () => void; onAdded: () => void }) {
+  const { t } = i18n
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const add = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      await addPaper(projectID, url.trim())
+      onAdded()
+    } catch (e) {
+      setErr(addPaperErrLabel(t, e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet i18n={i18n} title={t('addPaperTitle')} submit={busy ? t('addingPaper') : t('addPaperBtn')} onSubmit={add} onClose={onClose} ready={!!url.trim()} busy={busy} error={err} test="add-paper-confirm">
+      <label className="field">
+        {t('paperLinkLabel')}
+        <input className="text" data-test="add-paper-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t('paperPlaceholder')} spellCheck={false} />
+      </label>
+      <p className="sheet-hint">{t('addPaperHint')}</p>
+    </Sheet>
   )
 }
 
@@ -487,7 +503,7 @@ function Abstract({ i18n, text }: { i18n: I18n; text?: string }) {
 // without the URL scaffolding, and anything else as its host and last segment.
 // The full reference is the link's target, so nothing is lost by not printing
 // a long URL that would take a third of the row.
-function shortRef(ref: string): string {
+export function shortRef(ref: string): string {
   const trimmed = ref.trim()
   const doi = trimmed.match(/10\.\d{4,9}\/\S+/)
   if (doi) return doi[0]
@@ -570,50 +586,40 @@ function EditPaperDialog({
 
   const field = (label: string, value: string, set: (v: string) => void, test: string) => (
     <label className="field">
-      <span className="muted small">{label}</span>
+      {label}
       <input className="text" value={value} onChange={(e) => set(e.target.value)} data-test={test} />
     </label>
   )
 
   return (
-    <GlassModal
-      open
-      title={t('editPaperTitle')}
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn ghost" onClick={onClose} disabled={busy}>
-            {t('cancel')}
-          </button>
-          <button className="btn" onClick={save} disabled={busy} data-test="edit-paper-save">
-            {busy ? t('saving') : t('save')}
-          </button>
-        </>
-      }
-    >
-      <span className="attestation">{paper.ref}</span>
-      <p className="muted">{t('editPaperBody')}</p>
-      <div className="field-grid">
-        {field(t('paperFieldTitle'), title, setTitle, 'paper-title')}
-        <label className="field">
-          <span className="muted small">{t('paperFieldAuthors')}</span>
-          <textarea className="text" rows={4} value={authors} onChange={(e) => setAuthors(e.target.value)} data-test="paper-authors" />
-          <span className="muted small">{t('paperFieldAuthorsHint')}</span>
-        </label>
-        {field(t('paperFieldVenue'), venue, setVenue, 'paper-venue')}
-        {field(t('paperFieldYear'), year, setYear, 'paper-year')}
-        {field(t('paperFieldVolume'), volume, setVolume, 'paper-volume')}
-        {field(t('paperFieldIssue'), issue, setIssue, 'paper-issue')}
-        {field(t('paperFieldPages'), pages, setPages, 'paper-pages')}
-        {field(t('paperFieldPublisher'), publisher, setPublisher, 'paper-publisher')}
-        <label className="field field-wide">
-          <span className="muted small">{t('paperFieldAbstract')}</span>
-          <textarea className="text" rows={6} value={abstract} onChange={(e) => setAbstract(e.target.value)} data-test="paper-abstract-field" />
-          <span className="muted small">{t('paperFieldAbstractHint')}</span>
-        </label>
-      </div>
-      {err && <p className="err small">{err}</p>}
-    </GlassModal>
+    <Sheet i18n={i18n} title={t('editPaperTitle')} submit={busy ? t('saving') : t('save')} onSubmit={save} onClose={onClose} busy={busy} error={err} test="edit-paper-save" width="34rem">
+      <p className="sheet-hint">{paper.ref}</p>
+      <p>{t('editPaperBody')}</p>
+      {field(t('paperFieldTitle'), title, setTitle, 'paper-title')}
+      <label className="field">
+        {t('paperFieldAuthors')}
+        <textarea className="text" rows={4} value={authors} onChange={(e) => setAuthors(e.target.value)} data-test="paper-authors" />
+        <span className="sheet-hint">{t('paperFieldAuthorsHint')}</span>
+      </label>
+      {field(t('paperFieldVenue'), venue, setVenue, 'paper-venue')}
+      {field(t('paperFieldYear'), year, setYear, 'paper-year')}
+      <label className="field">
+        {t('paperFieldAbstract')}
+        <textarea className="text" rows={5} value={abstract} onChange={(e) => setAbstract(e.target.value)} data-test="paper-abstract-field" />
+        <span className="sheet-hint">{t('paperFieldAbstractHint')}</span>
+      </label>
+      <details className="more">
+        <summary>
+          <Ico name="chevronRight" size={13} /> {t('moreOptions')}
+        </summary>
+        <div className="more-body">
+          {field(t('paperFieldVolume'), volume, setVolume, 'paper-volume')}
+          {field(t('paperFieldIssue'), issue, setIssue, 'paper-issue')}
+          {field(t('paperFieldPages'), pages, setPages, 'paper-pages')}
+          {field(t('paperFieldPublisher'), publisher, setPublisher, 'paper-publisher')}
+        </div>
+      </details>
+    </Sheet>
   )
 }
 
@@ -666,23 +672,9 @@ function MovePaperDialog({
 
   const nowhere = targets !== null && targets.length === 0
   return (
-    <GlassModal
-      open
-      title={t('movePaperTitle')}
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn ghost" onClick={onClose} disabled={busy}>
-            {t('cancel')}
-          </button>
-          <button className="btn" onClick={go} disabled={busy || !to} data-test="move-paper-confirm">
-            {busy ? t('movingPaper') : t('movePaperConfirm')}
-          </button>
-        </>
-      }
-    >
-      <span className="attestation">{paper.title || paper.ref}</span>
-      <p className="muted">{t('movePaperBody')}</p>
+    <Sheet i18n={i18n} title={t('movePaperTitle')} submit={busy ? t('movingPaper') : t('movePaperConfirm')} onSubmit={go} onClose={onClose} ready={!!to} busy={busy} error={err} test="move-paper-confirm">
+      <p className="sheet-hint">{paper.title || paper.ref}</p>
+      <p>{t('movePaperBody')}</p>
       {targets === null && loadFailed ? (
         <p className="err small" data-test="move-projects-failed">
           {t('projectsLoadFailed')}{' '}
@@ -695,14 +687,11 @@ function MovePaperDialog({
       ) : nowhere ? (
         <p className="muted small">{t('movePaperNowhere')}</p>
       ) : (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span className="muted small">{t('movePaperTo')}</span>
-          <div style={{ width: 320 }}>
-            <GlassSelect value={to} options={targets.map((p) => ({ value: p.id, label: p.title }))} onChange={setTo} ariaLabel={t('movePaperTo')} />
-          </div>
+        <div className="field">
+          {t('movePaperTo')}
+          <GlassSelect value={to} options={targets.map((p) => ({ value: p.id, label: p.title }))} onChange={setTo} ariaLabel={t('movePaperTo')} />
         </div>
       )}
-      {err && <p className="err small">{err}</p>}
-    </GlassModal>
+    </Sheet>
   )
 }

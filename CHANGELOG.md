@@ -10,6 +10,28 @@ committed. The commit log already holds that.
 
 ## Unreleased
 
+### Changed
+
+- **A new project needs a paper link and nothing else.** Its name and
+  collaborators are under More options.
+- **A project reads as its papers,** each with its verdict and its sessions.
+  Adding, editing or moving a paper, inviting someone and changing the credits
+  each open where they are used, and a row's other actions are in its menu.
+- The list of projects starts with the projects. What was published and what the
+  last 30 days cost is one line above it.
+- A session is headed by its paper, status, model and cost.
+- Settings and Admin list each value on a row that opens its own form. The
+  public profile switch applies when it is turned.
+- On a phone, a session's artifacts and a project's details are no longer cut
+  off.
+
+### Fixed
+
+- **A profile that could not be read no longer shows empty fields** that saving
+  would write over the stored ones.
+- Admin says when people or the policy could not be read, where it showed none.
+- Escape and a press outside close the dialog that withdraws a publication.
+
 ## v0.41.3 - 2026-12-22
 
 ### Fixed

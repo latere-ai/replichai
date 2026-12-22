@@ -56,11 +56,18 @@ const routes = [
   ],
 ]
 
+// The price list opens from its row in the platform policy.
+async function openPrices(page) {
+  await page.waitForSelector('[data-test="policy-prices"]', { timeout: 15000 })
+  await page.click('[data-test="policy-prices"]')
+  await page.waitForSelector('[data-test="rate-row"]')
+}
+
 const h = await start()
 try {
   const page = await h.page({ routes })
   await page.open('/console')
-  await page.waitForSelector('[data-test="rate-row"]', { timeout: 15000 })
+  await openPrices(page)
   await settled(page)
 
   const rows = () =>
@@ -167,17 +174,18 @@ try {
     saved = null
     const p = await h.page({ routes: [['GET /admin/settings', { start_reserve: 5 * M, overdraft_cap: 20 * M, rates: odd }], ...routes] })
     await p.open('/console')
-    await p.waitForSelector('[data-test="rate-row"]', { timeout: 15000 })
+    await openPrices(p)
     await settled(p)
     if (await p.evaluate(() => document.querySelector('[data-test="rate-error"]')?.textContent.trim())) {
       fail('a card nobody edited shows a problem')
     }
-    await p.evaluate(() => {
-      const input = document.querySelector('#start-reserve')
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, '7')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    await p.evaluate(() => document.querySelector('[data-test="save-policy"]')?.click())
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('[role="dialog"]', { hidden: true })
+    await p.click('[data-test="policy-reserve"]')
+    await p.waitForFunction(() => document.activeElement?.id === 'start-reserve')
+    await p.$eval('#start-reserve', (el) => el.select())
+    await p.keyboard.type('7')
+    await p.keyboard.press('Enter')
     await waitUntil(() => saved, { what: 'the policy save to be sent' }).catch(() => {})
     if (!saved) fail('a card nobody edited blocked saving the start reserve')
     else if (JSON.stringify(saved.rates) !== JSON.stringify(odd)) fail(`a card nobody edited went back changed: ${JSON.stringify(saved.rates)}`)
@@ -205,7 +213,7 @@ try {
     saved = null
     const p = await h.page({ routes: listedRoutes })
     await p.open('/console')
-    await p.waitForSelector('[data-test="rate-row"]', { timeout: 15000 })
+    await openPrices(p)
     await settled(p)
     const shown = await p.evaluate(() =>
       [...document.querySelectorAll('[data-test="rate-row"]')].map((r) => ({
@@ -247,7 +255,7 @@ try {
     // On a phone the list's rows restack too, and nothing spills.
     const phone = await h.page({ viewport: { width: 390, height: 844, isMobile: true, hasTouch: true }, routes: listedRoutes })
     await phone.open('/console')
-    await phone.waitForSelector('[data-source="list"]', { timeout: 15000 })
+    await openPrices(phone)
     await settled(phone)
     const spill = await phone.evaluate(() => {
       const card = document.querySelector('.rate-card')
@@ -261,7 +269,7 @@ try {
     // console says the list has not been read yet.
     const pending = await h.page({ routes: [['GET /admin/settings', { start_reserve: 5 * M, overdraft_cap: 20 * M, rates: card, price_list: { url: priceList.url } }], ...routes] })
     await pending.open('/console')
-    await pending.waitForSelector('[data-test="rate-row"]', { timeout: 15000 })
+    await openPrices(pending)
     await settled(pending)
     const sources = await pending.evaluate(() => [...document.querySelectorAll('[data-test="rate-row"]')].map((r) => r.dataset.source).join())
     if (sources !== 'admin,admin,admin') fail(`before the list is read the rows are ${sources}, want every one the admin's`)
@@ -274,7 +282,7 @@ try {
 
   const phone = await h.page({ viewport: { width: 390, height: 844, isMobile: true, hasTouch: true }, routes })
   await phone.open('/console')
-  await phone.waitForSelector('[data-test="rate-row"]', { timeout: 15000 })
+  await openPrices(phone)
   await settled(phone)
   const spill = await phone.evaluate(() => {
     const card = document.querySelector('.rate-card')

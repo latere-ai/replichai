@@ -46,11 +46,10 @@ const routes = [
   [/^\/(public|shared)$/, []],
 ]
 
-// The controls that add work, found by what they say, since the card marks
-// neither of them.
+// The controls that add work.
 const offers = (page) =>
   page.evaluate(() => ({
-    addForm: !!document.querySelector('input[placeholder][spellcheck="false"]') && [...document.querySelectorAll('button')].some((b) => /^\s*Add\b/.test(b.textContent)),
+    addPaper: !!document.querySelector('[data-test="add-paper"]'),
     start: [...document.querySelectorAll('button')].some((b) => /^\s*Start\b/.test(b.textContent)),
     note: document.querySelector('[data-test="published-note"]')?.textContent.trim() ?? null,
   }))
@@ -65,7 +64,7 @@ try {
   await page.waitForSelector('.paper-group', { timeout: 6000 })
   const published = await offers(page)
   if (published.note !== SENTENCE) fail(`the published project shows ${JSON.stringify(published.note)}, want the refusal sentence`)
-  if (published.addForm) fail('a published project still offers to add a paper')
+  if (published.addPaper) fail('a published project still offers to add a paper')
   if (published.start) fail('a published project still offers to start a session')
 
   /* ── 2. A private project still offers both ── */
@@ -74,7 +73,7 @@ try {
   await page.waitForSelector('.paper-group', { timeout: 15000 })
   const open = await offers(page)
   if (open.note) fail(`a private project shows the published sentence: ${open.note}`)
-  if (!open.addForm) fail('a private project no longer offers to add a paper')
+  if (!open.addPaper) fail('a private project no longer offers to add a paper')
   if (!open.start) fail('a private project no longer offers to start a session')
 
   h.ok('a published project says it takes no new work, and offers none')

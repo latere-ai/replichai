@@ -13,7 +13,7 @@ import { type Me, type Profile, type Project } from '../api'
 import { type I18n, type TKey } from '../i18n'
 import { Ico, type IconName } from '../icons'
 import { GlassSegmented, ThemeMenu } from 'latere-ui/react'
-import { Pill, Seams, Tip } from '../ui'
+import { Pill, Seams } from '../ui'
 import { readMode, THEME_MODES, type ThemeMode, useTheme } from '../theme'
 import { hueOf, initials, showsPicture } from '../account'
 
@@ -116,13 +116,15 @@ export function Meter({ pct, tone, size }: { pct: number; tone: string; size?: '
 }
 
 // Empty states get a glyph, so "nothing yet" never reads as "failed to load".
-export function Empty({ icon, text }: { icon: IconName; text: string }) {
+// `action` is what to do about it, where there is something to do.
+export function Empty({ icon, text, action }: { icon: IconName; text: string; action?: React.ReactNode }) {
   return (
     <div className="empty">
       <span className="empty-ico">
         <Ico name={icon} size={17} />
       </span>
       {text}
+      {action}
     </div>
   )
 }
@@ -142,22 +144,10 @@ export function CardHead({ label, icon, tone = 'var(--fg-3)', children }: { labe
 
 // VisibilityBadge: private is a closed lock in ink, public is the published
 // tone, the one state that means anyone can read this.
-export function VisibilityBadge({ i18n, visibility, icon }: { i18n: I18n; visibility: 'private' | 'public'; icon?: boolean }) {
-  const glyph = <Ico name={visibility === 'public' ? 'globe' : 'lock'} size={icon ? 14 : 11} w={icon ? 1.7 : 2} />
-  // In a list the word is the same on nearly every row, so the glyph carries it
-  // and the word moves into the tooltip, which frees the column's width for the
-  // figures beside it. Standing on its own, it keeps the word.
-  if (icon)
-    return (
-      <Tip text={i18n.t(visibility)}>
-        <span className={'vis-ico ' + visibility} aria-label={i18n.t(visibility)} role="img">
-          {glyph}
-        </span>
-      </Tip>
-    )
+export function VisibilityBadge({ i18n, visibility }: { i18n: I18n; visibility: 'private' | 'public' }) {
   return (
     <span className={'badge ' + visibility}>
-      {glyph}
+      <Ico name={visibility === 'public' ? 'globe' : 'lock'} size={11} w={2} />
       {i18n.t(visibility)}
     </span>
   )
@@ -179,6 +169,20 @@ export function TierPill({ i18n, tier }: { i18n: I18n; tier?: string }) {
 // publish wizard's step 2, so the two cannot drift in labels or order.
 export type TextField = 'display_name' | 'institution' | 'contact_email' | 'orcid' | 'scholar_url' | 'handle'
 
+// profileFields is the profile's text fields, in the order they are asked for.
+// `public` is not one of them: it is a switch, where its consequence can be
+// spelled out.
+export function profileFields(t: I18n['t']): { k: TextField; label: string; placeholder?: string; type?: string }[] {
+  return [
+    { k: 'display_name', label: t('profileName'), placeholder: t('profileNamePlaceholder') },
+    { k: 'institution', label: t('profileInstitution'), placeholder: t('profileInstitutionPlaceholder') },
+    { k: 'contact_email', label: t('profileContact'), placeholder: t('profileContactPlaceholder'), type: 'email' },
+    { k: 'orcid', label: t('profileOrcid'), placeholder: '0000-0002-1825-0097' },
+    { k: 'scholar_url', label: t('profileScholar'), placeholder: t('profileScholarPlaceholder') },
+    { k: 'handle', label: t('profileHandle'), placeholder: t('profileHandlePlaceholder') },
+  ]
+}
+
 export function ProfileFields({
   i18n,
   p,
@@ -188,17 +192,7 @@ export function ProfileFields({
   p: Profile
   set: (k: TextField) => (e: React.ChangeEvent<HTMLInputElement>) => void
 }) {
-  const { t } = i18n
-  // Only the text fields. `public` lives with the handle in the settings card,
-  // where its consequence can be spelled out.
-  const fields: { k: TextField; label: string; placeholder?: string; type?: string }[] = [
-    { k: 'display_name', label: t('profileName'), placeholder: t('profileNamePlaceholder') },
-    { k: 'institution', label: t('profileInstitution'), placeholder: t('profileInstitutionPlaceholder') },
-    { k: 'contact_email', label: t('profileContact'), placeholder: t('profileContactPlaceholder'), type: 'email' },
-    { k: 'orcid', label: t('profileOrcid'), placeholder: '0000-0002-1825-0097' },
-    { k: 'scholar_url', label: t('profileScholar'), placeholder: t('profileScholarPlaceholder') },
-    { k: 'handle', label: t('profileHandle'), placeholder: t('profileHandlePlaceholder') },
-  ]
+  const fields = profileFields(i18n.t)
   return (
     <div className="stack profile-fields" style={{ gap: 10 }}>
       {fields.map((f) => (

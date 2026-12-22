@@ -137,7 +137,7 @@ export function SessionRow({
       {/* Under a paper, the reference is already on the card above, so the
           row carries what the run ran on, which is what differs between runs.
           A session listed on its own shows the paper's reference. */}
-      <span className="row-mono row-title">
+      <span className="row-title session-name">
         <RowLink href={href} onOpen={onOpen}>
           {nested ? runLabel(j) : j.ref}
         </RowLink>
@@ -204,22 +204,15 @@ export function SessionRow({
         j.error &&
         !stopped && (
           <Tip text={failureTip(t, j.error)}>
-            <span className="err small">
+            <span className="err small session-why">
               <Ico name="alert" size={13} /> {sessionFailureText(t, j.error)}
             </span>
           </Tip>
         )
       )}
-      {/* A session on its own shows the call to action's word. Nested rows
-          show only the icon, with the word in the tooltip, since the same word
-          would repeat on every row. */}
-      {nested ? (
-        <Tip text={i18n.t('viewTranscript')}>
-          <span className="muted small row-cta">
-            <Ico name="message" size={12} />
-          </span>
-        </Tip>
-      ) : (
+      {/* A session on its own says what the row opens. Under a paper the same
+          words would repeat on every row, so the chevron stands for them. */}
+      {!nested && (
         <span className="muted small row-cta">
           <Ico name="message" size={12} /> {i18n.t('viewTranscript')}
         </span>

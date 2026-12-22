@@ -8,7 +8,7 @@
 // projects screen and the move-paper dialog: read once, handed to every
 // subscriber, and re-read when something changes it, so the rail's count
 // follows a project thrown away from the list beside it. Run it with `bun run test:browser`.
-import { check, fail, noContent, settled, start, waitUntil } from './harness.mjs'
+import { chooseFromMenu, check, fail, noContent, settled, start, waitUntil } from './harness.mjs'
 
 const at = (ms) => new Date(1754_215_200_000 + ms).toISOString()
 const mk = (id, title) => ({ id, owner: 'p', title, visibility: 'private', created_at: at(0), session_count: 0, running: 0 })
@@ -60,7 +60,7 @@ try {
   })
   await page.waitForSelector('[data-test="project-rows"] .row')
   const before = reads()
-  await page.click('[data-test="trash-project"]')
+  await chooseFromMenu(page, '[data-test="project-menu"]', '[data-test="trash-project"]')
   await page.waitForSelector('[role="dialog"] [data-test="trash-confirm"]')
   await page.click('[data-test="trash-confirm"]')
   await waitUntil(() => page.calls.some((c) => c.startsWith('DELETE /projects/')), { what: 'the trash to be sent' })

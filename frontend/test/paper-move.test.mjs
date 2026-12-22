@@ -94,7 +94,9 @@ try {
   /* ── 1. Offered on a paper that has already been run ── */
 
   await page.open(`/p/${SOURCE}`)
-  await page.waitForSelector('[data-test="move-paper"]', { timeout: 15000 })
+  await page.waitForSelector('[data-test="paper-menu"]', { timeout: 15000 })
+  await page.click('[data-test="paper-menu"]')
+  await page.waitForSelector('[data-test="move-paper"]', { visible: true })
 
   // Remove is gone, because the paper has a session. Move is not, and that
   // opposition is what this test checks.
@@ -138,13 +140,13 @@ try {
 
   // Asserted in place. A page.goto here would pass whether or not anything
   // refetched, which is the failure this shape exists to catch.
-  await page.waitForFunction(() => !document.querySelector('[data-test="move-paper"]'), { timeout: 8000 })
+  await page.waitForFunction(() => !document.querySelector('[data-test="paper-menu"]'), { timeout: 8000 })
   const emptied = await page.$$eval('.paper-group', (g) => g.length)
   if (emptied !== 0) fail(`the source still shows ${emptied} papers after the move`)
 
   // And it is really in the destination, with the run that was a run of it.
   await page.open(`/p/${TARGET}`)
-  await page.waitForSelector('[data-test="move-paper"]', { timeout: 15000 })
+  await page.waitForSelector('[data-test="paper-menu"]', { timeout: 15000 })
   const arrived = await page.$eval('.paper-group', (g) => g.textContent.replace(/\s+/g, ' ').trim())
   if (!/Posture-Aware/.test(arrived)) fail(`the paper did not arrive in the destination: ${arrived}`)
   if (!/1 session/.test(arrived)) fail(`the paper arrived without its replication: ${arrived}`)

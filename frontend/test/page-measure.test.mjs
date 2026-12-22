@@ -102,7 +102,7 @@ try {
   const edges = new Set(wallet.rows.map((r) => r.rightEdge))
   check(edges.size <= 1, `the amounts end at ${[...edges].join(', ')}; they are one column and must line up`)
 
-  /* ── The admin console, wide: an explanation beside its control ── */
+  /* ── The admin console, wide: settings as rows ── */
 
   // Read once, in the page: nothing may be drawn past the panel's edge, unless
   // it sits in a box that scrolls sideways on purpose. The price table is one,
@@ -119,7 +119,7 @@ try {
       return [...document.querySelectorAll('.screen *')].some((e) => e.getBoundingClientRect().right > box.right + 0.5 && !clipped(e))
     })
 
-  await open('/console', '.policy-row', 1600)
+  await open('/console', '[data-test="policy-reserve"]', 1600)
 
   const policy = await page.evaluate(() => {
     const screen = document.querySelector('.screen')
@@ -130,47 +130,28 @@ try {
     return {
       left: Math.round(col.left - (inner.left + parseFloat(style.paddingLeft))),
       right: Math.round(inner.left + inner.width - parseFloat(style.paddingRight) - col.right),
-      rows: [...document.querySelectorAll('.policy-row')].map((r) => {
-        const copy = r.querySelector('.policy-copy').getBoundingClientRect()
-        const control = r.lastElementChild.getBoundingClientRect()
-        return {
-          name: r.querySelector('.admin-label')?.textContent.trim(),
-          beside: control.left >= copy.right - 1,
-          hint: !!r.querySelector('.policy-hint'),
-        }
-      }),
+      rows: document.querySelectorAll('.group .setting').length,
+      fields: screen.querySelectorAll('input, textarea').length,
     }
   })
 
   check(Math.abs(policy.left - policy.right) <= 2, `the admin column has ${policy.left}px to its left and ${policy.right}px to its right; it is meant to be centered`)
-  check(policy.rows.length >= 3, `the policy shows ${policy.rows.length} settings, want at least the reserve, the floor and the drafting model`)
-  check(policy.rows.some((r) => r.hint), 'no policy setting carries its explanation; the copy was dropped rather than moved')
-  for (const r of policy.rows) {
-    check(r.beside, `"${r.name}" stacks its control under its explanation at 1600px, which is what made the console several screens deep`)
-  }
+  check(policy.rows >= 4, `the policy shows ${policy.rows} rows, want the reserve, the floor, the drafting model and the price list`)
+  check(policy.fields === 0, `the console shows ${policy.fields} fields before anyone asked to change something`)
   check(!(await spills()), 'something on the admin console is drawn past the edge of the panel')
 
-  /* ── Narrow: the control drops under the words rather than squeezing them ── */
+  // A row's explanation is read where it is changed.
+  await page.click('[data-test="policy-reserve"]')
+  await page.waitForSelector('[role="dialog"]')
+  check((await page.$eval('[role="dialog"]', (d) => d.textContent)).includes('session can start'), 'the start reserve sheet does not say what the reserve is')
 
-  await open('/console', '.policy-row', 780)
-
-  const narrow = await page.evaluate(() => {
-    const screen = document.querySelector('.screen')
-    return {
-      stacked: [...document.querySelectorAll('.policy-row')].every((r) => {
-        const copy = r.querySelector('.policy-copy').getBoundingClientRect()
-        return r.lastElementChild.getBoundingClientRect().top >= copy.bottom - 1
-      }),
-      scrollsSideways: screen.scrollWidth > screen.clientWidth + 1,
-    }
-  })
-
-  check(narrow.stacked, 'at 780px a policy control still sits beside its explanation, squeezing both')
+  await open('/console', '[data-test="policy-reserve"]', 780)
+  const sideways = await page.$eval('.screen', (e) => e.scrollWidth > e.clientWidth + 1)
   check(!(await spills()), 'at 780px something on the admin console is drawn past the edge of the panel')
-  check(!narrow.scrollsSideways, 'at 780px the admin console scrolls sideways')
+  check(!sideways, 'at 780px the admin console scrolls sideways')
 
   h.ok(
-    `the wallet centers a ${wallet.width}px column with ${wallet.left}px either side, its statement lines run ${wallet.rows.map((r) => r.lines).join('/')} line each, and the console's policy reads beside its controls until 780px`,
+    `the wallet centers a ${wallet.width}px column with ${wallet.left}px either side, its statement lines run ${wallet.rows.map((r) => r.lines).join('/')} line each, and the console's policy reads as rows inside the panel`,
   )
 } catch (e) {
   fail(e)

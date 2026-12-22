@@ -80,6 +80,10 @@
 
   --shadow-pop: var(--shadow-menu);
 
+  /* A field rests on a soft shadow and focus deepens it. */
+  --shadow-input: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-input-focus: 0 0 0 3px rgba(0, 0, 0, 0.06), 0 4px 12px -4px rgba(0, 0, 0, 0.18);
+
   /* The platform's motion: hover and press, a thing arriving, and one curve. */
   --motion-fast: 150ms;
   --motion-enter: 220ms;
@@ -93,6 +97,8 @@
   /* The browser's own parts, the scrollbars and native controls, in the dark
      theme as well. */
   color-scheme: dark;
+  --shadow-input: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-input-focus: 0 0 0 3px rgba(255, 255, 255, 0.09), 0 4px 12px -4px rgba(0, 0, 0, 0.7);
 }
 
 * {
@@ -887,107 +893,6 @@ h1.screen-title {
   --measure: 760px;
 }
 
-/* ── Stat cards ── */
-/* The boundary band: two cards, the reproduction count with its
-   decomposition, and the spend. */
-.boundary-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 12px;
-  margin-bottom: 22px;
-}
-.boundary {
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  padding: 18px 20px;
-}
-.boundary-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 14px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-.boundary-aside {
-  font-size: 11.5px;
-  color: var(--fg-3);
-  white-space: nowrap;
-}
-.boundary-figure {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.boundary-n {
-  font: 500 30px/1 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  color: var(--fg-1);
-}
-.boundary-of {
-  font-size: 12.5px;
-  color: var(--fg-2);
-}
-.boundary-note {
-  margin: -6px 0 14px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--fg-3);
-}
-.boundary-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 12px;
-}
-.legend-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--fg-2);
-}
-.legend-row.sub {
-  color: var(--fg-3);
-}
-.legend-swatch {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 2px;
-}
-/* The remainder is drawn as the bar's unfilled track, not as a second color
-   competing with the quantity being counted. The class is `-none`, not
-   `.empty`: `.empty` is the app's no-content state and carries padding. */
-.legend-swatch-none {
-  background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-/* The card's last line, separated by a rule: it is a different quantity from
-   the one above it, and its time window has to be stated with it. */
-.boundary-foot {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--fg-2);
-}
-.boundary-foot-n {
-  font: 500 13px/1 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-1);
-}
-
 /* A proportion as a bar. It never appears alone; the count and its denominator
    are always beside it in words. */
 .meter {
@@ -1024,21 +929,23 @@ h1.screen-title {
   gap: 9px;
   height: 32px;
   padding: 0 11px;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
+  box-shadow: var(--shadow-input);
   color: var(--fg-3);
   transition: border-color var(--dur-hover), box-shadow var(--dur-hover);
 }
-/* The platform's field: a hairline that firms on focus, and the family's ink
-   outline for the keyboard. */
+.filter-field input:focus-visible {
+  outline: none;
+}
+/* The field rests on a soft shadow that deepens on focus. */
 .filter-field:hover {
-  border-color: var(--border-control);
+  border-color: var(--border-strong);
 }
 .filter-field:focus-within {
   border-color: var(--border-control);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  box-shadow: var(--shadow-input-focus);
 }
 .filter-field input {
   flex: 1;
@@ -1162,7 +1069,7 @@ h1.screen-title {
   background: var(--bg-sunken, transparent);
 }
 .row-nested .phase-slot {
-  min-width: 76px;
+  min-width: 96px;
 }
 .row-nested::before {
   content: '';
@@ -1514,12 +1421,6 @@ input.text.title-input {
 /* Grouped and pushed to the far side. On a row that fits, the email already
    takes the slack and `auto` does nothing; on a row that wraps, it aligns every
    row's controls to the same right edge. */
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
 /* A balance, as a pill: in a person's row, and on the bar. A button when it
    opens the top-up, so it clears the browser's own button fill. */
 .quota-pill {
@@ -1858,64 +1759,6 @@ button.quota-pill:hover {
   animation: om-fade-up 0.12s var(--ease-fluid) both;
 }
 
-/* The admin console's policy field: a label, a narrow number, a save. */
-.admin-label {
-  font-size: 12.5px;
-  color: var(--fg-2);
-  align-self: center;
-  flex: 1;
-}
-
-/* A policy setting is a control beside the paragraph that explains it, so the
-   text uses the card's width and the whole policy fits in one view. */
-.policy-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px 28px;
-  align-items: center;
-  padding: 14px;
-  border-top: 1px solid var(--border);
-}
-.policy-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.policy-copy .admin-label {
-  flex: none;
-  /* .admin-label centers itself for a flex row; in this column that would
-     center the name over its own explanation. */
-  align-self: start;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--fg-1);
-}
-.policy-hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--fg-2);
-  max-width: 76ch;
-}
-.policy-row > :not(.policy-copy) {
-  justify-self: end;
-}
-.policy-input.text {
-  width: 300px;
-  max-width: 100%;
-}
-/* Narrow viewports: the control drops under its explanation rather than
-   compressing it. The breakpoint is 900px, not 760, because the rail is still
-   in flow at 820, so the card is already too narrow for two columns while the
-   viewport is wide. */
-@container (max-width: 660px) {
-  .policy-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .policy-row > :not(.policy-copy) {
-    justify-self: start;
-  }
-}
 .field-row {
   display: flex;
   gap: 8px;
@@ -1932,15 +1775,16 @@ button.quota-pill:hover {
 input.text,
 textarea.text {
   padding: 0 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-input);
   color: var(--fg-1);
   font-size: 13px;
-  transition: border-color var(--dur-hover), background var(--dur-hover);
+  transition: border-color var(--dur-hover), box-shadow var(--dur-hover);
 }
 input.text {
-  height: 32px;
+  height: 34px;
 }
 textarea.text {
   /* A paragraph field, not a single line: vertical padding and a readable
@@ -1952,12 +1796,14 @@ textarea.text {
 }
 input.text:hover,
 textarea.text:hover {
-  border-color: var(--fg-3);
+  border-color: var(--border-strong);
 }
+/* Focus is the darker edge and the deeper shadow, with no ring around it. */
 input.text:focus,
 textarea.text:focus {
-  border-color: var(--brand);
-  background: var(--bg-surface);
+  outline: none;
+  border-color: var(--border-control);
+  box-shadow: var(--shadow-input-focus);
 }
 input::placeholder,
 textarea::placeholder {
@@ -2026,11 +1872,13 @@ textarea::placeholder {
    project holds a handful of papers to read, not a hundred to scan. */
 .paper-head {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 16px;
   padding: 14px;
 }
 .paper-id {
+  flex: 1 1 420px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -2099,64 +1947,35 @@ textarea::placeholder {
   margin: 0;
 }
 .paper-more {
+  font-size: 12.5px;
   padding: 0;
   border: none;
   background: none;
   cursor: pointer;
-  font: inherit;
+  font-family: inherit;
   color: var(--brand);
 }
 .paper-more:hover {
   text-decoration: underline;
 }
-/* The controls, on their own line, ending at the card's edge. The reference
-   comes first: it is the paper's identifier on this platform, and it is a
-   link. */
 .paper-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 .paper-ref {
   color: var(--fg-3);
   text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 30ch;
+  overflow-wrap: anywhere;
 }
 .paper-ref:hover {
   color: var(--brand);
   text-decoration: underline;
 }
-/* Everything after the reference is pushed to the far side, so the control that
-   starts work sits at the end of the line. */
-.paper-state {
-  margin-left: auto;
-}
 .paper-group .paper-head .btn,
 .paper-group .paper-head .tip {
   flex: none;
-}
-/* A form of short fields, two to a row where there is room. In the paper's
-   edit dialog a volume and an issue are both four characters, and a column
-   each makes them read as a pair. The title and the author list take the full
-   width, because they are the two long fields. */
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-}
-.field-grid > .field:first-child,
-.field-grid > .field:nth-child(2) {
-  grid-column: 1 / -1;
-}
-.field-grid textarea.text {
-  resize: vertical;
-  line-height: 1.5;
-  font-family: var(--font-mono);
-  font-size: 12px;
 }
 
 /* New-project: one paper reference + its Resolve control and preview */
@@ -2208,42 +2027,9 @@ textarea::placeholder {
   align-items: center;
   gap: 14px;
 }
-.tx-head-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.tx-head-ref {
-  font: 500 13px/1 var(--font-mono);
-}
 .tx-head-sub {
   font-size: 11.5px;
   color: var(--fg-3);
-}
-.tx-stats {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.tx-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: right;
-}
-.tx-stat-label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
-  font: 500 11.5px/1 var(--font-sans);
-  color: var(--fg-3);
-}
-.tx-stat-value {
-  font: 500 13px/1 var(--font-sans);
-  font-variant-numeric: tabular-nums;
 }
 /* a pulsing "live" pill for an in-flight run's streaming transcript */
 .live-dot {
@@ -3770,25 +3556,19 @@ textarea::placeholder {
    stacked in the rail column. It stays a grid rather than a flex stack so the
    same component can flow into more than one column if it is ever placed
    somewhere wider than the rail. */
-.findings-rail {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-}
-
 /* ─── The projects list, as columns ────────────────────────────────────────
    One grid template, shared by the header and every row, keeps the columns
    aligned whatever each cell holds; a flex row would size every cell to its
    own content.
 
-   The two action slots are reserved rather than conditional: a row with nothing
-   to download would otherwise pull the next control into the download column. */
+   The menu's slot is reserved rather than conditional: a row with nothing to do
+   would otherwise pull its status out of the column. */
 /* Fluid tracks, not fixed ones: the title never collapses because the columns
    beside it are proportions of the remaining width rather than fixed
    reservations. Owner and date are not here; they are on the title's meta
    line, which frees the room for the Published column. */
 .project-list {
-  --project-cols: minmax(0, 2.4fr) minmax(0, 1.1fr) minmax(96px, 0.6fr) 34px 30px 30px 15px;
+  --project-cols: minmax(0, 2.4fr) minmax(0, 1.1fr) minmax(96px, 0.6fr) 30px;
 }
 .project-list > .row,
 .project-list > .project-head {
@@ -3819,7 +3599,7 @@ textarea::placeholder {
   /* Published is context; the title and the phase are identity. So Published
      is the first column dropped at narrow widths. */
   .project-list {
-    --project-cols: minmax(0, 1fr) 96px 30px 30px 30px 15px;
+    --project-cols: minmax(0, 1fr) 96px 30px;
   }
   .row-published {
     display: none;
@@ -3895,19 +3675,6 @@ textarea::placeholder {
 .pub-none {
   font-size: 12.5px;
   color: var(--fg-3);
-}
-
-/* Visibility as a glyph: the word is the same on nearly every row, so it moves
-   into the tooltip and the column keeps its 34px. */
-.vis-ico {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  color: var(--fg-3);
-}
-.vis-ico.public {
-  color: var(--pub);
 }
 
 /* A card's own action, at its foot: a button placed beside one field reads as
@@ -4084,24 +3851,11 @@ textarea::placeholder {
     flex: 1 0 100%;
     min-width: 0;
   }
-  .row-visibility,
+  /* The menu closes the second line, at its far edge. */
   .project-list > .row > .row-slot {
-    display: none;
-  }
-  /* The chevron closes the second line, so the actions sit between the badge
-     and it rather than trailing off the end. */
-  .project-list > .row > .chev {
     margin-left: auto;
   }
 
-  /* A paper's controls do not fit on one line beside its identifier at 390px,
-     so the identifier takes its own line and the controls stay together on
-     theirs. The control that starts a run must not end up alone under a
-     separated ×. */
-  .paper-ref {
-    flex: 1 0 100%;
-    max-width: none;
-  }
   .paper-head {
     padding: 12px;
   }
@@ -4158,19 +3912,11 @@ textarea::placeholder {
   .member-row > .user-avatar {
     display: none;
   }
-  /* Two controls and their icons do not fit beside a tier and an amount at
-     390px. The group wraps as one and stays flush right, so the rows still read
-     as a column rather than as four ragged lines. */
-  .row-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  /* The icons are dropped, not the labels: a phone has 334px for a tier, an
-     amount and two controls, and the four glyphs are what does not fit. The
-     topbar makes the opposite trade and drops the label, because there the
-     icon identifies the control. */
-  .member-row .row-actions .btn svg {
-    display: none;
+  /* The amount and the row's menu end the second line, so they read as
+     columns whatever the pills before them measure. */
+  .member-row > :has(.member-wallet),
+  .member-row > .member-wallet {
+    margin-left: auto;
   }
   /* A numeric value must never wrap, because a clipped amount is a wrong
      amount, which is why `.v` is `flex: none`. A value that is an address is a
@@ -4342,4 +4088,560 @@ textarea::placeholder {
   background: var(--warn, #b45309);
   color: #fff;
   font-size: 13px;
+}
+
+/* ─── Grouped rows, sheets and menus ───────────────────────────────────── */
+
+/* A set of rows under one heading, drawn as one surface with hairlines. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.group-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px;
+}
+.group-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.group-action {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.group-rows {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.group-rows > * + *,
+.group-rows > .setting + .setting {
+  border-top: 1px solid var(--border);
+}
+.group-note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--fg-3);
+}
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+button.setting {
+  cursor: pointer;
+  transition: background var(--dur-hover);
+}
+button.setting:hover {
+  background: var(--bg-raised);
+}
+button.setting:active {
+  background: var(--bg-hover);
+}
+button.setting:focus-visible {
+  outline-offset: -2px;
+}
+.setting-label {
+  flex: 1 1 auto;
+  min-width: 34%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.setting-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+.setting-value {
+  flex: 0 1 auto;
+  margin-left: auto;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.setting-go {
+  flex: none;
+  color: var(--fg-3);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.sheet .field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sheet p,
+.sheet-err {
+  margin: 0;
+  line-height: 1.55;
+}
+.sheet-hint {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+/* The rare choices, closed until asked for. */
+.more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-2);
+  padding: 4px 0;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.more > summary svg {
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+.more[open] > summary svg {
+  transform: rotate(90deg);
+}
+.more > summary:hover {
+  color: var(--fg-1);
+}
+.more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 10px;
+}
+
+.row-menu {
+  flex: none;
+}
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 190px;
+  padding: 4px;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+.menu-item.danger {
+  color: var(--err);
+}
+.menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* On a phone a dialog is a sheet that rises from the bottom edge. */
+@media (max-width: 760px) {
+  .lu-modal-scrim {
+    align-items: flex-end;
+    padding: 0;
+  }
+  :root[data-design='ink'] .lu-modal {
+    max-width: 100% !important;
+    max-height: 90dvh;
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+  :root[data-design='ink'] .lu-modal-enter-from .lu-modal,
+  :root[data-design='ink'] .lu-modal-leave-to .lu-modal {
+    transform: translateY(100%);
+  }
+  .setting {
+    min-height: 52px;
+  }
+}
+
+/* The one-line summary under the projects heading. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.summary b {
+  color: var(--fg-1);
+  font-weight: 600;
+}
+.empty-note {
+  max-width: 46ch;
+  color: var(--fg-3);
+}
+.trash-row {
+  cursor: default;
+}
+.trash-row:hover {
+  background: none;
+}
+/* On a phone a row's menu sits beside its title, where the thumb looks for it,
+   rather than on a line of its own. */
+@media (max-width: 760px) {
+  .project-list > .row {
+    position: relative;
+  }
+  .project-list > .row > .row-main {
+    padding-right: 36px;
+  }
+  .project-list .row-meta {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .project-list > .row > .row-slot {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    margin: 0;
+  }
+}
+.row-menu .icon-btn {
+  color: var(--fg-2);
+}
+
+/* A small action inside a form: words and an icon, no outline. */
+.quiet-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.quiet-btn:hover {
+  background: var(--bg-hover);
+  color: var(--fg-1);
+}
+.submit-input-row {
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 14px;
+}
+.submit-input-row .btn {
+  flex: none;
+}
+.paper-row-input input.text {
+  height: 40px;
+  font-size: 14px;
+}
+
+/* ─── The project: one column ──────────────────────────────────────────── */
+.detail-grid.detail-column {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 960px;
+}
+.head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tier-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.tier-hint {
+  display: inline-flex;
+}
+/* What a run cannot go ahead without, said above the papers. */
+.needs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 14px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  font-size: 13px;
+  color: var(--fg-1);
+}
+.needs > span {
+  flex: 1 1 220px;
+}
+.paper-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.findings-block.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 14px 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+}
+.findings-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.findings-top .btn {
+  margin-left: auto;
+}
+.findings-verdict {
+  font-size: 15px;
+  font-weight: 600;
+}
+.findings-counts,
+.findings-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.findings-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.findings-count b {
+  color: var(--fg-1);
+  font-weight: 500;
+}
+.findings-swatch {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 2px;
+}
+.row-nested {
+  flex-wrap: wrap;
+}
+/* A run's model is what tells runs apart, so it is never cut short. Why a run
+   failed takes a line of its own under it. */
+.row-nested > .session-name {
+  flex: 1 0 auto;
+}
+.row-nested > .tip:has(.session-why) {
+  order: 5;
+  flex-basis: 100%;
+}
+@media (max-width: 760px) {
+  .card-head .head-actions {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .row-nested .phase-slot {
+    min-width: 0;
+  }
+  .row-nested {
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+  .row-nested > .chev {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .card-head {
+    flex-wrap: wrap;
+  }
+  /* A run is two lines: what it is, then what it took and what can be done. */
+  .row-nested > .session-name {
+    flex: 1 1 calc(100% - 120px);
+  }
+}
+
+.publish-panel .btn {
+  align-self: flex-start;
+}
+
+/* ─── A session's head ─────────────────────────────────────────────────── */
+.session-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.session-title h1.session-ref {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.session-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0 0 34px;
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+/* On a phone the filters are a strip of chips, so the events start on the
+   first screen. */
+@media (max-width: 760px) {
+  .tx-side {
+    gap: 10px;
+  }
+  .tx-side .eyebrow {
+    display: none;
+  }
+  .tx-side .kind-btn {
+    display: inline-flex;
+  }
+  .tx-side .kind-btn .n {
+    margin-left: 0;
+  }
+}
+/* On a phone the clock keeps the width: what the bars measure goes under it. */
+@media (max-width: 760px) {
+  .scrub {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 6px 8px;
+  }
+  .scrub-bar {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .scrub-legend {
+    flex: 1 0 100%;
+  }
+}
+
+/* Settings read as one column of rows. */
+.screen.form .stack > .profile-head {
+  padding: 0 4px;
+}
+/* The row already names its switch. */
+.setting .lu-switch-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.screen-head > a.btn {
+  align-self: flex-start;
+}
+
+.sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.admin-solvency {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.member-row .row-menu {
+  flex: none;
+}
+/* A sheet's content follows the sheet's width, which on a phone is narrower
+   than any screen's. */
+.sheet {
+  container-type: inline-size;
+}
+
+.menu-item > span {
+  display: flex;
+  flex-direction: column;
+  max-width: 260px;
+  text-align: left;
+}
+.menu-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-2);
+}
+
+/* The file list beside the open file; one above the other once the pane is too
+   narrow to read a file next to its list. */
+.detail-grid.detail-files {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+@container (max-width: 660px) {
+  .detail-grid.detail-files {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  /* Beside a person there is one button, so it shares their line. */
+  .member-row:not(:has(.member-wallet)) > .member-email {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  /* The line wraps before a name or a date is cut short. */
+  .project-list .row-meta > * {
+    flex-shrink: 0;
+  }
 }

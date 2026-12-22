@@ -191,33 +191,14 @@ export function SessionTranscript({ i18n, jobId, job }: { i18n: I18n; jobId: str
 
   return (
     <>
+      {/* How much there is to read, in one line. */}
       <div className="tx-head">
-        <div className="tx-head-meta">
-          <span className="tx-head-ref">
-            {t('transcript')}
-            {tr.live && <span className="live-dot">{t('liveStreaming')}</span>}
-          </span>
-          <span className="tx-head-sub">
-            {countOf(t, 'eventsCounted', tr.events.length)}
-            {stale && ` · ${t('transcriptStale')}`}
-          </span>
-        </div>
-        <div className="tx-stats">
-          {usage && (
-            <div className="tx-stat">
-              <span className="tx-stat-label">
-                <Ico name="bolt" size={11} /> {t('usageTotal')}
-              </span>
-              <span className="tx-stat-value">{formatCount(i18n.lang, totalOf(usage))}</span>
-            </div>
-          )}
-          <div className="tx-stat">
-            <span className="tx-stat-label">
-              <Ico name="layers" size={11} /> {t('events')}
-            </span>
-            <span className="tx-stat-value">{formatCount(i18n.lang, tr.events.length)}</span>
-          </div>
-        </div>
+        {tr.live && <span className="live-dot">{t('liveStreaming')}</span>}
+        <span className="tx-head-sub">
+          {countOf(t, 'eventsCounted', tr.events.length)}
+          {usage && ` · ${t('tokensTotal', { n: formatCount(i18n.lang, totalOf(usage)) })}`}
+          {stale && ` · ${t('transcriptStale')}`}
+        </span>
       </div>
 
       {/* The run's own clock when the events carry one; the lifecycle strip when

@@ -23,8 +23,8 @@ import { dateOnly } from '../locale'
 import { checkoutErrLabel, creditMoveErrLabel } from '../errors'
 import { creditedMicro, formatUSD, MICRO, parseUSD } from '../money'
 import { Ico } from '../icons'
-import { GlassModal } from 'latere-ui/react'
-import { NumberField, Seams, Tip } from '../ui'
+import { GlassModal, GlassSegmented } from 'latere-ui/react'
+import { Group, NumberField, Seams, SettingRow, Sheet, Tip } from '../ui'
 import { ledgerLabel } from '../ledger'
 
 // WalletPill shows what this person has to spend, next to the button that
@@ -360,13 +360,28 @@ function WalletActivity({ i18n, balance }: { i18n: I18n; balance: number }) {
   )
 }
 
-// ProjectCreditsCard is a project's money and the two moves a member can make on
-// it. It sits beside the papers card, where a run is started, because it
-// answers why a start is refused. The balance and what is available differ by
-// the start reserve each running session holds, which is why a project with
-// credits can still refuse a start.
-export function ProjectCreditsCard({ i18n, projectID, credits, onMoved, onTopUp }: { i18n: I18n; projectID: string; credits: ProjectCredits; onMoved: () => void; onTopUp: () => void }) {
+// ProjectCreditsRow is what the project can spend, as one setting. The row
+// opens the sheet that moves credits in from the wallet, or back out of the
+// project by somebody who may.
+export function ProjectCreditsRow({
+  i18n,
+  projectID,
+  credits,
+  open,
+  onOpen,
+  onMoved,
+  onTopUp,
+}: {
+  i18n: I18n
+  projectID: string
+  credits: ProjectCredits
+  open: boolean
+  onOpen: (open: boolean) => void
+  onMoved: () => void
+  onTopUp: () => void
+}) {
   const { t } = i18n
+  const [back, setBack] = useState(false)
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -380,15 +395,24 @@ export function ProjectCreditsCard({ i18n, projectID, credits, onMoved, onTopUp 
   // What running sessions are holding: the gap between the pot's balance and
   // what is free to commit.
   const held = credits.balance - credits.available
+  const money = (n: number) => formatUSD(i18n.lang, n)
 
-  const move = async (back: boolean) => {
+  const close = () => {
+    onOpen(false)
+    setAmount('')
+    setErr('')
+    setOfferTopUp(false)
+    setBack(false)
+  }
+
+  const move = async () => {
     if (!valid || busy) return
     setBusy(true)
     setErr('')
     setOfferTopUp(false)
     try {
       await (back ? reclaimCredits(projectID, parsed) : allocateCredits(projectID, parsed))
-      setAmount('')
+      close()
       onMoved()
     } catch (e) {
       setErr(creditMoveErrLabel(t, e, back))
@@ -399,56 +423,83 @@ export function ProjectCreditsCard({ i18n, projectID, credits, onMoved, onTopUp 
   }
 
   return (
-    <div className="card card-pad stack">
-      <span className="eyebrow eyebrow-ico" style={{ color: short ? 'var(--warn)' : 'var(--ok)' }}>
-        <Ico name="wallet" size={12} /> {t('projectCredits')}
-      </span>
-      <div className="usage-rows">
-        <div className="usage-line">
-          {t('creditsBalance')}
-          <span className="v tabular">{formatUSD(i18n.lang, credits.balance)}</span>
-        </div>
-        {/* The available row appears only when a running session holds some
-            of the balance; otherwise it would repeat the balance. data-tip
-            rather than a <Tip> wrapper, which would collapse the block row to
-            its content. */}
-        {held > 0 && (
-          <div className="usage-line" data-tip={t('creditsAvailableTitle')}>
-            {t('creditsAvailable')}
-            <span className="v tabular">{formatUSD(i18n.lang, credits.available)}</span>
+    <>
+      <Group>
+        <SettingRow
+          test="credits-row"
+          label={t('projectCredits')}
+          hint={short ? undefined : t('creditsEnough', { reserve: money(credits.start_reserve) })}
+          value={
+            <>
+              <span>{money(credits.balance)}</span>
+              {held > 0 && <span className="muted">{t('creditsFree', { amount: money(credits.available) })}</span>}
+            </>
+          }
+          onClick={() => onOpen(true)}
+        />
+      </Group>
+      {open && (
+        <Sheet
+          i18n={i18n}
+          title={t('projectCredits')}
+          submit={back ? t('creditsReclaim') : t('creditsAllocate')}
+          onSubmit={move}
+          onClose={close}
+          ready={valid}
+          busy={busy}
+          test="credits-confirm"
+          error={err}
+        >
+          <div className="usage-rows">
+            <div className="usage-line">
+              {t('creditsBalance')}
+              <span className="v tabular">{money(credits.balance)}</span>
+            </div>
+            {/* The available row appears only when a running session holds some
+                of the balance; otherwise it would repeat the balance. data-tip
+                rather than a <Tip> wrapper, which would collapse the block row
+                to its content. */}
+            {held > 0 && (
+              <div className="usage-line" data-tip={t('creditsAvailableTitle')}>
+                {t('creditsAvailable')}
+                <span className="v tabular">{money(credits.available)}</span>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <p className="muted small" style={{ lineHeight: 1.6, margin: 0 }}>
-        {short ? t('creditsShort', { reserve: formatUSD(i18n.lang, credits.start_reserve) }) : t('creditsEnough', { reserve: formatUSD(i18n.lang, credits.start_reserve) })}
-      </p>
-      {/* The amount on its own line, then the two actions side by side, so a
-          narrow card does not wrap "Take back" onto a lonely second row. */}
-      <div className="stack" style={{ gap: 8 }}>
-        <NumberField i18n={i18n} value={amount} onChange={setAmount} min={0} ariaLabel={t('creditsAmount')} />
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" style={{ flex: 1 }} disabled={!valid || busy} onClick={() => move(false)}>
-            <Ico name="plus" size={13} w={2.2} /> {t('creditsAllocate')}
-          </button>
           {credits.may_reclaim && (
-            <button className="btn ghost" style={{ flex: 1 }} disabled={!valid || busy} onClick={() => move(true)}>
-              <Ico name="minus" size={13} w={2.2} /> {t('creditsReclaim')}
-            </button>
+            <GlassSegmented
+              value={back ? 'back' : 'in'}
+              ariaLabel={t('creditsDirection')}
+              options={[
+                { value: 'in', label: t('creditsAllocate') },
+                { value: 'back', label: t('creditsReclaim') },
+              ]}
+              onChange={(v) => {
+                setBack(v === 'back')
+                setErr('')
+                setOfferTopUp(false)
+              }}
+            />
           )}
-        </div>
-      </div>
-      {err && (
-        <div className="stack" style={{ gap: 8 }}>
-          <span className="err small">
-            <Ico name="alert" size={13} /> {err}
-          </span>
+          <div className="field">
+            {t('creditsAmount')}
+            <NumberField i18n={i18n} value={amount} onChange={setAmount} min={0} ariaLabel={t('creditsAmount')} width={160} />
+          </div>
           {offerTopUp && (
-            <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={onTopUp}>
+            <button
+              type="button"
+              className="btn ghost sm"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => {
+                close()
+                onTopUp()
+              }}
+            >
               <Ico name="wallet" size={13} /> {t('topUpWallet')}
             </button>
           )}
-        </div>
+        </Sheet>
       )}
-    </div>
+    </>
   )
 }

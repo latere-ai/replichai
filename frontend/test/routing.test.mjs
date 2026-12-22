@@ -242,20 +242,14 @@ try {
   await page.open(`/p/${PROJECT}/s/${JOB}`)
   await page.waitForSelector('.tx-stream')
   if ((await path()) !== `/p/${PROJECT}/s/${JOB}`) fail(`a session link was rewritten to ${await path()}`)
+  // The leaf names the paper, by its title once the project's papers are read.
   await page
-    .waitForFunction(
-      (a, b) => {
-        const c = document.querySelector('.crumb')?.textContent ?? ''
-        return c.includes(a) && c.includes(b)
-      },
-      { timeout: 3000 },
-      project.title,
-      job.ref,
-    )
+    .waitForFunction((want) => document.querySelector('.crumb .leaf')?.textContent === want, { timeout: 3000 }, paper.title)
     .catch(() => {})
   const crumb = await page.evaluate(() => document.querySelector('.crumb')?.textContent ?? '')
+  const leaf = await page.evaluate(() => document.querySelector('.crumb .leaf')?.textContent ?? '')
   if (!crumb.includes(project.title)) fail(`the breadcrumb of a cold-loaded session does not name its project: ${JSON.stringify(crumb)}`)
-  if (!crumb.includes(job.ref)) fail(`the breadcrumb of a cold-loaded session does not name its paper: ${JSON.stringify(crumb)}`)
+  if (leaf !== paper.title) fail(`the breadcrumb of a cold-loaded session does not name its paper: ${JSON.stringify(leaf)}`)
 
   // Back and Forward walk in-app history rather than leaving the app.
   await page.open('/')

@@ -20,15 +20,16 @@ import { check, fail, settled, start } from './harness.mjs'
 const at = (ms) => new Date(1754_215_200_000 + ms).toISOString()
 
 const project = { id: 'proj-1', owner: 'p', title: 'Walk This Beam', visibility: 'private', created_at: at(0) }
-// A paper nobody has run yet: the remove button is gated on a session count of
-// zero, and it is a control inside a card.
-const paper = { key: 'pap-1', ref: '10.1145/3562939.3567802', title: 'Walk This Beam', sessions: 0 }
+// A paper with one finished run: the run's remove button is a control inside a
+// card.
+const paper = { key: 'pap-1', ref: '10.1145/3562939.3567802', title: 'Walk This Beam', sessions: 1 }
+const job = { id: 'job-1', project_id: project.id, paper_key: paper.key, ref: paper.ref, phase: 'done', created_at: at(0), updated_at: at(1000) }
 
 const routes = [
   ['/me', { authenticated: true, principal: 'p', email: 'tester@example.com', tier: 'admin', credits: { wallet: 42.5, start_reserve: 5 } }],
   ['/me/profile', {}],
   ['/projects', [{ ...project, session_count: 0, running: 0, latest_phase: '' }]],
-  [/^\/projects\/[^/]+$/, { project, sessions: [], papers: [paper], may_submit: true, role: 'owner' }],
+  [/^\/projects\/[^/]+$/, { project, sessions: [job], papers: [paper], may_submit: true, role: 'owner' }],
   [/^\/projects\/[^/]+\/papers$/, [paper]],
   [/^\/projects\/[^/]+\/members$/, []],
   [/^\/projects\/[^/]+\/credits$/, { wallet: 20, start_reserve: 5 }],
@@ -116,7 +117,7 @@ try {
   }
 
   // A remove button inside a card, whose bubble the card must not clip.
-  const remove = await hover('.icon-btn.danger', 'remove-paper button')
+  const remove = await hover('.icon-btn.danger', 'remove-session button')
 
   // Away from the trigger, the bubble goes.
   await page.mouse.move(700, 860)
@@ -162,8 +163,8 @@ try {
   const focused = await page.evaluate(() => [...document.querySelectorAll('.tip-bubble')].find((x) => +getComputedStyle(x).opacity > 0.5)?.textContent.trim() ?? '')
   check(focused, 'focusing the remove button raised no tooltip')
 
-  // Clicking a remove button takes its own row away. The bubble must go with the
-  // trigger rather than hang over an empty list under a pointer that never moved.
+  // Pressing a remove button puts a dialog over it. The bubble must go rather
+  // than hang over the dialog under a pointer that never moved.
   await focusRemove()
   await page.evaluate(() => {
     const btn = document.querySelector('.icon-btn.danger')
@@ -184,7 +185,7 @@ try {
   check(!stranded, `${stranded} tooltips survived a scroll under them`)
 
   h.ok(
-    `remove-paper tip "${remove?.text}" painted at ${Math.round(remove?.rect.left)},${Math.round(remove?.rect.top)} inside its card; ` +
+    `remove-session tip "${remove?.text}" painted at ${Math.round(remove?.rect.left)},${Math.round(remove?.rect.top)} inside its card; ` +
       `wallet tip "${wallet?.text}" clamped to the viewport; fold button tip "${bare?.text}" without a wrapper; ` +
       `fee tip "${fee?.text}" above its dialog; ` +
       `focus raises it, pointer-out and scroll dismiss it`,

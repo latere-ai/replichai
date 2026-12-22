@@ -322,7 +322,9 @@ export function Shell({
                 <WalletPill i18n={i18n} credits={me.credits} onTopUp={() => setTopUp(true)} />
                 <ThemeSwitcher i18n={i18n} theme={theme} compact />
                 {view.name !== 'submit' && (
-                  <button className="btn btn-topbar" disabled={me.frozen} aria-label={t('newProject')} data-tip={me.frozen ? t('frozenControl') : undefined} onClick={() => setView({ name: 'submit' })}>
+                  // Filled on the projects list, where it is the page's one
+                  // action; quiet elsewhere, where the page has its own.
+                  <button className={'btn btn-topbar' + (view.name === 'projects' ? '' : ' ghost')} disabled={me.frozen} aria-label={t('newProject')} data-tip={me.frozen ? t('frozenControl') : undefined} onClick={() => setView({ name: 'submit' })}>
                     {/* The label is a span so a phone can drop it and keep the plus.
                         The button keeps its aria-label at every width, so what is lost
                         is the reading, not the name. */}
@@ -357,7 +359,7 @@ export function Shell({
         )}
 
         {view.name === 'notfound' && <NotFound i18n={i18n} navigate={navigate} />}
-        {view.name === 'projects' && <ProjectsScreen i18n={i18n} me={me} onOpen={openProject} />}
+        {view.name === 'projects' && <ProjectsScreen i18n={i18n} me={me} onOpen={openProject} onNew={() => setView({ name: 'submit' })} />}
         {view.name === 'wallet' && <WalletScreen i18n={i18n} me={me} refreshMe={refreshMe} onTopUp={() => setTopUp(true)} />}
         {view.name === 'trash' && <TrashScreen i18n={i18n} me={me} />}
         {view.name === 'public' && <PublicScreen i18n={i18n} onOpen={openProject} />}
@@ -400,6 +402,7 @@ export function Shell({
           <SessionScreen
             key={view.jobId}
             i18n={i18n}
+            projectId={view.projectId}
             jobId={view.jobId}
             tab={view.tab ?? 'transcript'}
             // A session's tab is a place, like a project's: the verdict and the

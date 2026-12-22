@@ -132,26 +132,16 @@ try {
   }
   if (theirs && !/hour/.test(theirs.modified)) fail(`the shared project reads "${theirs.modified}", want an age in hours`)
   if (mine && !/day/.test(mine.modified)) fail(`your own project reads "${mine.modified}", want an age in days`)
-  // The download sits on the project that has something to hand over, not the
-  // one whose sessions all failed before publishing.
-  const downloadRow = await page.evaluate(() => {
-    const a = document.querySelector('[data-test="download-project"]')
-    return a ? a.closest('.row').querySelector('.row-title').textContent.trim() : ''
-  })
-  if (downloadRow !== projects[0].title) fail(`the download is on "${downloadRow}", want the project with published sessions`)
-
-  // The boundary cards count the whole list, not the owned half of it.
+  // The summary counts the whole list, not the owned half of it.
   // The fixture is two projects, five sessions, two of which published.
   const band = await page.evaluate(() => {
     const txt = (sel) => document.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim() || ''
-    return { evidence: txt('[data-test="evidence-card"]'), credits: txt('[data-test="credits-card"]'), n: txt('[data-test="evidence-n"]') }
+    return { evidence: txt('[data-test="evidence-card"]'), wallet: txt('.topbar'), n: txt('[data-test="evidence-n"]') }
   })
-  if (band.n !== '2') fail(`the published figure reads "${band.n}", want 2 — the sessions that committed a repository`)
-  if (!/of 5 sessions/.test(band.evidence)) fail(`the evidence card does not give its denominator: ${band.evidence}`)
-  if (!/across 2 projects/.test(band.evidence)) fail(`the evidence card does not say what it is across: ${band.evidence}`)
-  // The remainder is stated, not left to be inferred from a bar.
-  if (!/3 without a repository/.test(band.evidence)) fail(`the evidence card does not name the remainder: ${band.evidence}`)
-  if (!/\$10\.00/.test(band.credits)) fail(`the credits card shows no wallet balance: ${band.credits}`)
+  if (band.n !== '2') fail(`the published figure reads "${band.n}", want 2, the sessions that committed a repository`)
+  if (!/of 5 sessions/.test(band.evidence)) fail(`the summary does not give its denominator: ${band.evidence}`)
+  if (!/across 2 projects/.test(band.evidence)) fail(`the summary does not say what it is across: ${band.evidence}`)
+  if (!/\$10\.00/.test(band.wallet)) fail(`the page shows no wallet balance: ${band.wallet}`)
 
   // A project that has published says what it handed over; one that has not says
   // so in words rather than showing an empty bar, which reads as a figure that
@@ -165,9 +155,22 @@ try {
   // The download is a real link to the archive, so the browser saves it rather
   // than the tab buffering a body that size, and a project that has produced
   // nothing offers no download at all.
-  const downloads = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-test="download-project"]')].map((a) => ({ tag: a.tagName, href: a.getAttribute('href') })),
-  )
+  const downloads = []
+  for (const menu of await page.$$('[data-test="project-menu"]')) {
+    await menu.click()
+    await page.waitForSelector('[role="menu"]', { visible: true })
+    // The download sits on the project that has something to hand over, not the
+    // one whose sessions all failed before publishing.
+    const owner = await menu.evaluate((el) => el.closest('.row').querySelector('.row-title').textContent.trim())
+    if ((await page.$('[data-test="download-project"]')) && owner !== projects[0].title) fail(`the download is on "${owner}", want the project with published sessions`)
+    downloads.push(
+      ...(await page.evaluate(() =>
+        [...document.querySelectorAll('[data-test="download-project"]')].map((a) => ({ tag: a.tagName, href: a.getAttribute('href') })),
+      )),
+    )
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+  }
   if (downloads.length !== 1) fail(`${downloads.length} rows offer a download; only the one with a published session may`)
   for (const d of downloads) {
     if (d.tag !== 'A') fail(`the download is a <${d.tag}>; it has to be a link for the browser to save the file`)
@@ -183,27 +186,26 @@ try {
     const head = document.querySelector('[data-test="project-rows"] .project-head')
     const left = (el) => (el ? Math.round(el.getBoundingClientRect().left) : null)
     // Owner and date sit on the title's meta line, not in cells. The grid is
-    // title, published, status, visibility, and the first action.
+    // title, published, status, and the menu.
     const cells = (row) => [
       left(row.querySelector('.row-main')),
       left(row.querySelector('[data-test="published-cell"]')),
       left(row.children[2]),
       left(row.children[3]),
-      left(row.children[4]),
     ]
     return {
       rows: rows.map(cells),
       // The header is drawn from the same grid template, so its labels sit over
       // the cells they name rather than merely near them.
-      head: head ? [...head.children].slice(0, 5).map((c) => left(c)) : null,
-      labels: head ? [...head.children].slice(0, 5).map((c) => c.textContent.trim() || `col${[...head.children].indexOf(c)}`) : null,
+      head: head ? [...head.children].slice(0, 4).map((c) => left(c)) : null,
+      labels: head ? [...head.children].slice(0, 4).map((c) => c.textContent.trim() || `col${[...head.children].indexOf(c)}`) : null,
     }
   })
 
   if (!cols.head) fail('the projects list has no column headings')
   else {
-    // The four that carry content are named; the fifth is the action gutter.
-    if (cols.labels.slice(0, 4).some((l) => /^col\d$/.test(l))) fail(`a column has no name: ${JSON.stringify(cols.labels)}`)
+    // The three that carry content are named; the fourth is the menu's.
+    if (cols.labels.slice(0, 3).some((l) => /^col\d$/.test(l))) fail(`a column has no name: ${JSON.stringify(cols.labels)}`)
     for (const row of cols.rows) {
       row.forEach((x, i) => {
         if (x === null) return

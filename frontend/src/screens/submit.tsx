@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Latere AI
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The New-project form: a title, the papers it is about, each
-// looked up before it is submitted, and the collaborators to invite. Creating
-// a project spends nothing, so the form knows nothing about credits.
+// The New-project page asks for the paper. Each link is looked up as it is
+// entered, and the name and collaborators, which have working defaults, wait
+// under More options. Creating a project spends nothing, so the page knows
+// nothing about credits.
 
 import { useState } from 'react'
 import { createProject, type ResolvedPaper, resolvePaper } from '../api'
@@ -25,23 +26,32 @@ export function SubmitScreen({ i18n, onSubmitted }: { i18n: I18n; onSubmitted: (
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
+  const [more, setMore] = useState(false)
+
   const setRow = (i: number, patch: Partial<PaperRow>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)))
   const addRow = () => setRows((rs) => [...rs, { url: '' }])
   const removeRow = (i: number) => setRows((rs) => (rs.length > 1 ? rs.filter((_, k) => k !== i) : rs))
 
-  // Look one row's link up and show the title it found, or why it could not.
-  const resolveRow = async (i: number) => {
-    const url = rows[i].url.trim()
+  // Look one link up and show the title it found, or why it could not. The
+  // answer is dropped if the field has been edited since it was asked.
+  const resolveRow = async (i: number, value: string) => {
+    const url = value.trim()
     if (!url) return
-    setRow(i, { resolving: true, preview: undefined, error: undefined })
+    const settle = (patch: Partial<PaperRow>) => setRows((rs) => rs.map((r, k) => (k === i && r.url.trim() === url ? { ...r, ...patch } : r)))
+    settle({ resolving: true, preview: undefined, error: undefined })
     try {
-      const preview = await resolvePaper(url)
-      setRow(i, { preview, resolving: false })
+      settle({ preview: await resolvePaper(url), resolving: false })
     } catch (e) {
       const { status, offline } = refusal(e)
-      const msg = offline ? t('errOffline') : status === 400 ? t('unresolvablePaper') : t('resolveFailed')
-      setRow(i, { error: msg, resolving: false })
+      settle({ error: offline ? t('errOffline') : status === 400 ? t('unresolvablePaper') : t('resolveFailed'), resolving: false })
     }
+  }
+
+  // Looked up once per link: leaving a field that already has its answer, or is
+  // waiting for it, asks nothing again.
+  const lookUp = (i: number) => {
+    const row = rows[i]
+    if (!row.preview && !row.error && !row.resolving) void resolveRow(i, row.url)
   }
 
   const submit = async () => {
@@ -51,6 +61,8 @@ export function SubmitScreen({ i18n, onSubmitted }: { i18n: I18n; onSubmitted: (
     // paper's reference and with no paper there is no fallback.
     if (papers.length === 0 && !title.trim()) {
       setErr(t('nameOrPaper'))
+      // The name it asks for is under More options.
+      setMore(true)
       return
     }
     if (busy) return
@@ -79,52 +91,54 @@ export function SubmitScreen({ i18n, onSubmitted }: { i18n: I18n; onSubmitted: (
 
   return (
     <div className="screen measured form">
-      <div className="submit-form">
+      <form
+        className="submit-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
         <div className="screen-head">
           <h1 className="screen-title">
-          <Seams i18n={i18n} k="newProject" />
-        </h1>
+            <Seams i18n={i18n} k="newProject" />
+          </h1>
           <p className="screen-desc">{t('newProjectDesc')}</p>
         </div>
 
-        <label className="field">
-          {t('projectNameLabel')}
-          <input
-            className="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t('projectNamePlaceholder')}
-            spellCheck={false}
-          />
-        </label>
-
         <div className="field">
-          {t('papersLabel')}
-          <span className="attestation">{t('papersOptional')}</span>
-          <div className="stack" style={{ gap: 10 }}>
-            {rows.map((row, i) => (
-              <div key={i} className="paper-row">
-                <div className="paper-row-input">
-                  <input
-                    className="text"
-                    value={row.url}
-                    onChange={(e) => setRow(i, { url: e.target.value, preview: undefined, error: undefined })}
-                    placeholder={t('paperPlaceholder')}
-                    spellCheck={false}
-                    onKeyDown={(e) => e.key === 'Enter' && resolveRow(i)}
-                          />
-                  <button className="btn ghost sm" disabled={!row.url.trim() || row.resolving } onClick={() => resolveRow(i)}>
-                    <Ico name="search" size={12} w={2} />
-                    {row.resolving ? t('resolvingPaper') : t('resolve')}
-                  </button>
-                  {rows.length > 1 && (
-                    <Tip text={t('removePaper')}>
-                      <button className="icon-btn danger" aria-label={t('removePaper')} onClick={() => removeRow(i)}>
-                        <Ico name="x" size={13} w={1.9} />
-                      </button>
-                    </Tip>
-                  )}
-                </div>
+          <label htmlFor="paper-0">{t('paperLinkLabel')}</label>
+          {rows.map((row, i) => (
+            <div key={i} className="paper-row">
+              <div className="paper-row-input">
+                <input
+                  id={'paper-' + i}
+                  className="text"
+                  data-test="paper-link"
+                  autoFocus={i === rows.length - 1}
+                  aria-label={t('paperLinkLabel')}
+                  value={row.url}
+                  onChange={(e) => setRow(i, { url: e.target.value, preview: undefined, error: undefined, resolving: false })}
+                  onPaste={(e) => {
+                    // A link pasted into an empty field is the whole value, so
+                    // it can be looked up at once.
+                    const pasted = e.clipboardData.getData('text').trim()
+                    if (!row.url && pasted) setTimeout(() => void resolveRow(i, pasted), 0)
+                  }}
+                  onBlur={() => lookUp(i)}
+                  placeholder={t('paperPlaceholder')}
+                  spellCheck={false}
+                />
+                {rows.length > 1 && (
+                  <Tip text={t('removePaper')}>
+                    <button type="button" className="icon-btn danger" aria-label={t('removePaper')} onClick={() => removeRow(i)}>
+                      <Ico name="x" size={13} w={1.9} />
+                    </button>
+                  </Tip>
+                )}
+              </div>
+              <div aria-live="polite">
+                {row.resolving && <div className="paper-preview">{t('resolvingPaper')}</div>}
                 {row.preview && (
                   <div className="paper-preview">
                     <Ico name="check" size={12} w={2.2} style={{ color: 'var(--ok)' }} /> {row.preview.title || row.preview.key}
@@ -136,33 +150,48 @@ export function SubmitScreen({ i18n, onSubmitted }: { i18n: I18n; onSubmitted: (
                   </div>
                 )}
               </div>
-            ))}
-          </div>
-          <button className="btn ghost sm" onClick={addRow} style={{ alignSelf: 'flex-start', marginTop: 4 }}>
+            </div>
+          ))}
+          <button type="button" className="quiet-btn" onClick={addRow}>
             <Ico name="plus" size={12} w={2.2} /> {t('addPaper')}
           </button>
         </div>
 
-        <label className="field">
-          {t('collaboratorsLabel')}
-          <input
-            className="text"
-            value={collaborators}
-            onChange={(e) => setCollaborators(e.target.value)}
-            placeholder={t('collaboratorsPlaceholder')}
-            spellCheck={false}
-          />
-          <span className="attestation">{t('collaboratorsHint')}</span>
-        </label>
+        <details className="more" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+          <summary>
+            <Ico name="chevronRight" size={13} /> {t('moreOptions')}
+          </summary>
+          <div className="more-body">
+            <label className="field">
+              {t('projectNameLabel')}
+              <input className="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('projectNamePlaceholder')} spellCheck={false} />
+            </label>
+            <label className="field">
+              {t('collaboratorsLabel')}
+              <input
+                className="text"
+                value={collaborators}
+                onChange={(e) => setCollaborators(e.target.value)}
+                placeholder={t('collaboratorsPlaceholder')}
+                spellCheck={false}
+              />
+              <span className="attestation">{t('collaboratorsHint')}</span>
+            </label>
+          </div>
+        </details>
 
         <div className="submit-input-row">
-          <button className="btn lg" disabled={busy} onClick={submit}>
-            <Ico name="sparkles" size={14} /> {busy ? t('creatingProject') : t('createProjectBtn')}
+          <button type="submit" className="btn lg" disabled={busy}>
+            {busy ? t('creatingProject') : t('createProjectBtn')}
           </button>
-          <span className="attestation" style={{ alignSelf: 'center' }}>{t('submitNoSpend')}</span>
+          <span className="attestation">{t('submitNoSpend')}</span>
         </div>
-        {err && <p className="err small">{err}</p>}
-      </div>
+        {err && (
+          <p className="err small" role="alert">
+            {err}
+          </p>
+        )}
+      </form>
     </div>
   )
 }

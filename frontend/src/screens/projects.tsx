@@ -24,7 +24,7 @@ import { formatUSD } from '../money'
 import { Ico } from '../icons'
 import { listCitation } from '../papers'
 import { GlassModal, GlassSegmented } from 'latere-ui/react'
-import { openFromRow, Pill, RowLink, Seams, Tip, tipAttrs } from '../ui'
+import { LoadFailed, openFromRow, Pill, RowLink, RowMenu, Seams, tipAttrs } from '../ui'
 import { pathOf } from '../routes'
 import { absoluteTime, relativeTime } from '../when'
 import { isMine } from '../account'
@@ -49,7 +49,7 @@ function projectMatches(p: ProjectView, q: string, f: ProjectFilter, ownerLabel:
 // who created a project is not something the reader chose. The owner and the
 // date sit in the title's meta line, which leaves the width for what each
 // project has handed over.
-export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpen: (id: string, title?: string) => void }) {
+export function ProjectsScreen({ i18n, me, onOpen, onNew }: { i18n: I18n; me: Me; onOpen: (id: string, title?: string) => void; onNew: () => void }) {
   const { t } = i18n
   // The shared list: the rail reads the same one, so the count up there and the
   // rows down here cannot disagree.
@@ -73,7 +73,6 @@ export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpe
   const spend30d = projects.reduce((n, p) => n + (p.spend_30d ?? 0), 0)
   const pubKnown = projects.some((p) => p.published_sessions !== undefined)
   const published = projects.reduce((n, p) => n + (p.published_sessions ?? 0), 0)
-  const barren = Math.max(0, sessionTotal - published)
 
   const shown = projects.filter((p) => projectMatches(p, query.trim(), filter, t('ownerYou')))
 
@@ -83,52 +82,21 @@ export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpe
         <h1 className="screen-title">
           <Seams i18n={i18n} k="navProjects" />
         </h1>
-        <p className="screen-desc">{t('projectsIntro')}</p>
-      </div>
-
-      {/* The boundary band: what all the reader's projects have handed over,
-          and the wallet. */}
-      <div className="boundary-grid" data-test="boundary">
-        <div className="boundary" data-test="evidence-card">
-          <div className="boundary-head">
-            <span className="eyebrow">{t('evidenceEyebrow')}</span>
-            <span className="boundary-aside">{countOf(t, 'evidenceAcross', projects.length)}</span>
-          </div>
-          <div className="boundary-figure">
-            <span className="boundary-n" data-test="evidence-n">
-              {list === null || !pubKnown ? '—' : published}
-            </span>
-            <span className="boundary-of">{countOf(t, 'evidenceOf', sessionTotal)}</span>
-          </div>
-          <Meter pct={sessionTotal ? (published / sessionTotal) * 100 : 0} tone="var(--pub)" />
-          <div className="boundary-legend">
-            <span className="legend-row">
-              <span className="legend-swatch" style={{ background: 'var(--pub)' }} />
-              {t('evidencePublished', { n: String(pubKnown ? published : 0) })}
-            </span>
-            <span className="legend-row sub">
-              <span className="legend-swatch legend-swatch-none" />
-              {t('evidenceNothing', { n: String(pubKnown ? barren : sessionTotal) })}
-            </span>
-          </div>
-        </div>
-
-        <div className="boundary" data-test="credits-card">
-          <div className="boundary-head">
-            <span className="eyebrow">{t('creditsEyebrow')}</span>
-          </div>
-          <div className="boundary-figure">
-            <span className="boundary-n">{me.credits ? formatUSD(i18n.lang, me.credits.wallet) : '—'}</span>
-            <span className="boundary-of">{t('creditsInWallet')}</span>
-          </div>
-          <p className="boundary-note">{t('creditsNote')}</p>
-          {/* The windowed spend keeps its own row and its window named: a
-              figure whose period is not stated is not a figure. */}
-          <div className="boundary-foot" data-test="spend-30d">
-            <span>{t('statSpend30d')}</span>
-            <span className="boundary-foot-n">{list === null || !spendKnown ? '—' : formatUSD(i18n.lang, spend30d)}</span>
-          </div>
-        </div>
+        {/* What all the reader's projects have handed over and cost, in one
+            line. A figure the server could not compute is left out. */}
+        {projects.length > 0 && (
+          <p className="screen-desc summary">
+            {pubKnown && (
+              <span data-test="evidence-card">
+                <b className="tabular" data-test="evidence-n">
+                  {published}
+                </b>{' '}
+                {countOf(t, 'evidenceOf', sessionTotal)} {countOf(t, 'evidenceAcross', projects.length)}
+              </span>
+            )}
+            {spendKnown && <span data-test="spend-30d">{t('spend30d', { amount: formatUSD(i18n.lang, spend30d) })}</span>}
+          </p>
+        )}
       </div>
 
       {projects.length > 0 && (
@@ -160,17 +128,25 @@ export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpe
 
       <div className="card">
         {loadFailed && (
-          <p className="err small" style={{ margin: 0, padding: '10px 14px' }} data-test="projects-load-failed">
-            <Ico name="alert" size={13} /> {t('projectsLoadFailed')}{' '}
-            <button type="button" className="btn ghost sm" onClick={retryProjects}>
-              {t('retry')}
-            </button>
-          </p>
+          <div data-test="projects-load-failed">
+            <LoadFailed i18n={i18n} text={t('projectsLoadFailed')} onRetry={retryProjects} />
+          </div>
         )}
         {list === null ? (
-          loadFailed ? null : <div className="empty">…</div>
+          loadFailed ? null : <div className="empty">{t('loading')}</div>
         ) : projects.length === 0 ? (
-          <Empty icon="folder" text={t('noProjects')} />
+          <Empty
+            icon="folder"
+            text={t('noProjects')}
+            action={
+              <>
+                <span className="empty-note">{t('projectsIntro')}</span>
+                <button type="button" className="btn ghost" disabled={me.frozen} onClick={onNew}>
+                  <Ico name="plus" size={13} w={2.2} /> {t('newProject')}
+                </button>
+              </>
+            }
+          />
         ) : shown.length === 0 ? (
           <Empty icon="search" text={t('noMatches')} />
         ) : (
@@ -185,9 +161,6 @@ export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpe
                   the row. */}
               <span className="eyebrow row-published">{t('colPublished')}</span>
               <span className="eyebrow">{t('colStatus')}</span>
-              <span className="eyebrow row-visibility">{t('colVisibility')}</span>
-              <span />
-              <span />
               <span />
             </div>
             {shown.map((p) => (
@@ -214,6 +187,14 @@ export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpe
                       owner links to their page and the age holds its exact
                       moment. */}
                   <div className="row-meta">
+                    {/* Private is how a project starts, so only a public one
+                        is marked. */}
+                    {p.visibility === 'public' && (
+                      <>
+                        <VisibilityBadge i18n={i18n} visibility={p.visibility} />
+                        <span className="row-meta-dot" aria-hidden="true" />
+                      </>
+                    )}
                     <OwnerCell i18n={i18n} me={me} p={p} />
                     <span className="row-meta-dot" aria-hidden="true" />
                     <span>{countOf(t, 'sessionCount', p.session_count)}</span>
@@ -248,49 +229,20 @@ export function ProjectsScreen({ i18n, me, onOpen }: { i18n: I18n; me: Me; onOpe
                 <span className="row-cell">
                   <StatusBadge i18n={i18n} p={p} />
                 </span>
-                <span className="row-cell row-visibility">
-                  <VisibilityBadge i18n={i18n} visibility={p.visibility} icon />
+                {/* The download is the server's own condition: it is a top-level
+                    navigation, so offering it on a project with nothing
+                    published would replace the app with a refusal. Only an
+                    owner removes a project. */}
+                <span className="row-cell row-slot">
+                  <RowMenu
+                    label={t('moreActions', { name: p.title })}
+                    test="project-menu"
+                    items={[
+                      (p.published_sessions ?? 0) > 0 && { label: t('download'), icon: 'download', href: archiveUrl(p.id), test: 'download-project' },
+                      isMine(me, p.owner) && { label: t('trashProject'), icon: 'trash', danger: true, test: 'trash-project', onSelect: () => setDropping(p) },
+                    ]}
+                  />
                 </span>
-                {/* An anchor, not a fetch: the browser's own download handles
-                    a body this size. The condition is the server's own. The
-                    download is a top-level navigation, so offering it on a
-                    project with nothing published would replace the app with
-                    the server's JSON refusal. */}
-                {(p.published_sessions ?? 0) > 0 ? (
-                  <Tip text={t('download')}>
-                    <a
-                      className="icon-btn"
-                      href={archiveUrl(p.id)}
-                      aria-label={t('download')}
-                      data-test="download-project"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Ico name="download" size={13} />
-                    </a>
-                  </Tip>
-                ) : (
-                  <span className="row-slot" />
-                )}
-                {/* Only on what you own: removing a project you were invited to
-                    is not a thing that should be possible. */}
-                {isMine(me, p.owner) ? (
-                  <Tip text={t('trashProject')}>
-                    <button
-                      className="icon-btn danger"
-                      aria-label={t('trashProject')}
-                      data-test="trash-project"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setDropping(p)
-                      }}
-                    >
-                      <Ico name="trash" size={13} />
-                    </button>
-                  </Tip>
-                ) : (
-                  <span className="row-slot" />
-                )}
-                <Ico name="chevronRight" size={15} className="chev" />
               </div>
             ))}
           </div>
@@ -367,11 +319,14 @@ export function TrashScreen({ i18n, me }: { i18n: I18n; me: Me }) {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [purging, setPurging] = useState<ProjectView | null>(null)
+  // A read that failed is said so, and is not an empty trash.
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(() => {
+    setFailed(false)
     listTrash()
       .then((p) => setList(p ?? []))
-      .catch(() => setList([]))
+      .catch(() => setFailed(true))
   }, [])
   useEffect(load, [load])
 
@@ -398,28 +353,34 @@ export function TrashScreen({ i18n, me }: { i18n: I18n; me: Me }) {
         <p className="screen-desc">{t('trashIntro')}</p>
       </div>
       <div className="card">
-        {list === null ? (
-          <div className="empty">…</div>
+        {failed ? (
+          <LoadFailed i18n={i18n} text={t('trashLoadFailed')} onRetry={load} />
+        ) : list === null ? (
+          <div className="empty">{t('loading')}</div>
         ) : projects.length === 0 ? (
           <Empty icon="trash" text={t('noTrash')} />
         ) : (
           <div className="rows" data-test="trash-rows">
             {projects.map((p) => (
-              <div key={p.id} className="row" style={{ cursor: 'default' }}>
+              <div key={p.id} className="row trash-row">
                 <div className="row-main">
                   <div className="row-title">{p.title}</div>
-                  <div className="row-sub">{countOf(t, 'sessionCount', p.session_count)}</div>
+                  <div className="row-meta">
+                    <OwnerCell i18n={i18n} me={me} p={p} />
+                    <span className="row-meta-dot" aria-hidden="true" />
+                    <span>{countOf(t, 'sessionCount', p.session_count)}</span>
+                    <span className="row-meta-dot" aria-hidden="true" />
+                    <ModifiedCell i18n={i18n} at={p.deleted_at} />
+                  </div>
                 </div>
-                <OwnerCell i18n={i18n} me={me} p={p} />
-                <ModifiedCell i18n={i18n} at={p.deleted_at} />
-                <button className="btn ghost small" disabled={busy === p.id} data-test="restore" onClick={() => restore(p)}>
+                <button className="btn ghost sm" disabled={busy === p.id} data-test="restore" onClick={() => restore(p)}>
                   <Ico name="repeat" size={13} /> {busy === p.id ? t('restoring') : t('restore')}
                 </button>
-                <Tip text={t('purge')}>
-                  <button className="icon-btn danger" aria-label={t('purge')} data-test="purge" onClick={() => setPurging(p)}>
-                    <Ico name="trash" size={13} />
-                  </button>
-                </Tip>
+                <RowMenu
+                  label={t('moreActions', { name: p.title })}
+                  test="trash-menu"
+                  items={[{ label: t('purge'), icon: 'trash', danger: true, test: 'purge', onSelect: () => setPurging(p) }]}
+                />
               </div>
             ))}
           </div>
@@ -540,9 +501,14 @@ function RowCitation({ i18n, papers }: { i18n: I18n; papers?: PaperCitation[] })
 export function PublicScreen({ i18n, onOpen }: { i18n: I18n; onOpen: (id: string, title?: string) => void }) {
   const { t } = i18n
   const [list, setList] = useState<ProjectView[] | null>(null)
-  useEffect(() => {
-    listPublic().then((p) => setList(p ?? [])).catch(() => setList([]))
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(() => {
+    setFailed(false)
+    listPublic()
+      .then((p) => setList(p ?? []))
+      .catch(() => setFailed(true))
   }, [])
+  useEffect(load, [load])
   return (
     <div className="screen">
       <div className="screen-head">
@@ -551,8 +517,12 @@ export function PublicScreen({ i18n, onOpen }: { i18n: I18n; onOpen: (id: string
         </h1>
         <p className="screen-desc">{t('publicIntro')}</p>
       </div>
-      {list === null ? (
-        <div className="empty">…</div>
+      {failed ? (
+        <div className="card">
+          <LoadFailed i18n={i18n} text={t('registryLoadFailed')} onRetry={load} />
+        </div>
+      ) : list === null ? (
+        <div className="empty">{t('loading')}</div>
       ) : list.length === 0 ? (
         <div className="card">
           <Empty icon="globe" text={t('noPublic')} />
