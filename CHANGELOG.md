@@ -10,6 +10,8 @@ committed. The commit log already holds that.
 
 ## Unreleased
 
+## v0.42.0 - 2026-12-23
+
 ### Changed
 
 - **A new project needs a paper link and nothing else.** Its name and
